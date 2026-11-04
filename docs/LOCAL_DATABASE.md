@@ -12,35 +12,76 @@ versionadas, Prisma Client, comunicação API ↔ banco e testes de integração
 - Node.js 24 e pnpm (`corepack enable`)
 - Dependências instaladas: `pnpm install` na raiz
 
-## 2. Variáveis de ambiente (PowerShell, na raiz do projeto)
+## 2. Porta exclusiva da Dona Linna
+
+O PostgreSQL da Dona Linna usa **127.0.0.1:5433 no Windows** e **5432 dentro do container**.
+A porta 5432 do host costuma estar ocupada por PostgreSQL de outros projetos; usar a mesma porta
+faz o Prisma conectar no banco **errado** (foi o caso do erro P1000 na homologação da 01.A).
+
+Antes de subir, confirme que a 5433 está livre (os comandos só leem; não param nada):
+
+```powershell
+Get-NetTCPConnection -LocalPort 5433 -State Listen -ErrorAction SilentlyContinue   # sem saída = livre
+docker ps --filter "publish=5433" --format "{{.Names}}"                           # sem saída = livre
+```
+
+Se a 5433 estiver ocupada, escolha outra porta livre e use-a em `POSTGRES_PORT` **e** nas duas URLs
+de `apps/api/.env`. Não pare serviços de outros projetos.
+
+## 3. Variáveis de ambiente (PowerShell, na raiz do projeto)
 
 ```powershell
 Copy-Item infra\.env.example infra\.env               # se ainda não existir
 Copy-Item apps\api\.env.example apps\api\.env         # se ainda não existir
 ```
 
-Edite os dois arquivos e use **a mesma senha** em `POSTGRES_PASSWORD` (infra) e em
-`DATABASE_URL` / `TEST_DATABASE_URL` (api). Os arquivos `.env` não são versionados.
+Defina uma senha própria (não use `TROQUE_ESTA_SENHA`) **antes da primeira inicialização** do
+volume — depois disso a senha fica gravada no banco. Use só letras e números (evita codificação na
+URL). Gerar uma senha aleatória no PowerShell:
 
-## 3. Subir o PostgreSQL
+```powershell
+-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
+```
+
+Use a mesma senha e a mesma porta em `infra/.env` (`POSTGRES_PASSWORD`, `POSTGRES_PORT`) e em
+`apps/api/.env` (`DATABASE_URL`, `TEST_DATABASE_URL`). Depois verifique — o comando nunca exibe a
+senha:
+
+```powershell
+pnpm db:check-env
+```
+
+`db:up`, `db:migrate:deploy`, `db:status` e `test:integration` executam essa verificação antes e
+**não fazem nada** se a configuração estiver incoerente (porta, usuário ou senha divergentes, banco
+de teste sem `_test`, dev e teste no mesmo banco, senha de exemplo).
+
+## 4. Subir o PostgreSQL e verificar a identidade do banco
 
 ```powershell
 pnpm db:up
-docker compose -f infra/docker-compose.yml ps        # aguarde STATUS "healthy"
+pnpm db:ps                                                    # aguarde STATUS "healthy"
+pnpm db:port                                                  # deve mostrar 127.0.0.1:5433
+docker ps --filter "publish=5433" --format "{{.Names}}"       # deve mostrar só: dona-linna-postgres-1
+docker compose -f infra/docker-compose.yml --env-file infra/.env exec postgres `
+  psql -U donalinna -d postgres -tA -c "SHOW server_version;" -c "SELECT datname FROM pg_database WHERE datname LIKE 'donalinna%' ORDER BY 1;"
 ```
+
+Esperado na última linha: versão `17.x`, seguida de `donalinna_dev` e `donalinna_test`.
+Só prossiga para as migrations depois dessas quatro confirmações.
 
 Na **primeira** inicialização do volume, `infra/postgres/init/01-create-test-database.sql` cria
-também o banco `donalinna_test`. Se o volume já existia antes desta rodada, crie-o uma vez:
+também o banco `donalinna_test`. Se ele não aparecer (volume criado antes desta rodada), crie-o
+uma vez:
 
 ```powershell
-docker compose -f infra/docker-compose.yml exec postgres createdb -U donalinna donalinna_test
+docker compose -f infra/docker-compose.yml --env-file infra/.env exec postgres createdb -U donalinna donalinna_test
 ```
 
-## 4. Aplicar as migrations e gerar o Prisma Client
+## 5. Aplicar as migrations e gerar o Prisma Client
 
 ```powershell
 pnpm db:migrate:deploy      # prisma migrate deploy (banco de desenvolvimento)
-pnpm db:status              # deve dizer: "Database schema is up to date!"
+pnpm db:status              # deve citar 127.0.0.1:5433 e dizer "Database schema is up to date!"
 pnpm db:generate
 ```
 
@@ -54,7 +95,7 @@ cd ..\..
 
 Saída esperada: `-- This is an empty migration.` (código de saída 0).
 
-## 5. Comunicação API ↔ banco
+## 6. Comunicação API ↔ banco
 
 ```powershell
 pnpm dev:api
@@ -63,7 +104,7 @@ curl http://127.0.0.1:3333/health/ready          # {"status":"ready","checks":{"
 curl http://127.0.0.1:3333/v1/store/products      # {"data":[],"pagination":{...}} com banco vazio
 ```
 
-## 6. Testes de integração (banco real)
+## 7. Testes de integração (banco real)
 
 ```powershell
 pnpm test:integration
@@ -74,10 +115,11 @@ se o nome do banco não terminar em `_test` (os testes limpam as tabelas entre e
 Resultado esperado: **67 testes aprovados** em 3 arquivos (restrições do banco, estoque e
 concorrência, rotas do catálogo).
 
-## 7. Parar
+## 8. Parar
 
 ```powershell
-pnpm db:down        # para o container; o volume (dados) é preservado
+pnpm db:down        # para o container da Dona Linna; o volume (dados) é preservado
+# NUNCA use "docker compose down -v" (apaga o volume) nem "prisma migrate reset".
 ```
 
 ## Problemas comuns

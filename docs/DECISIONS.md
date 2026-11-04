@@ -145,3 +145,14 @@ sendo servidas; sem cache, a página mostra estado de erro (nunca dados inventad
 
 Filtros são formulário GET; escolha de cor é `?cor=SKU`; menu do celular usa `<details>`.
 URLs compartilháveis; páginas filtradas recebem `noindex, follow` e `canonical` da listagem.
+
+## D-022 — Porta exclusiva 5433 no host e verificação de ambiente · Aceita (Correção 01.A.1)
+
+- **Contexto**: na homologação, a porta 5432 do Windows estava ocupada por outro PostgreSQL. O
+  container da Dona Linna não subiu e o Prisma conectou no servidor de outro projeto (P1000).
+- **Decisão**: host `127.0.0.1:5433` → container `5432`; `scripts/check-db-env.mjs` valida, sem exibir
+  senhas, que Docker, `DATABASE_URL` e `TEST_DATABASE_URL` usam a mesma porta/usuário/senha, que
+  dev e teste são bancos distintos e que a senha não é a de exemplo. A verificação roda antes de
+  `db:up`, `db:migrate:deploy`, `db:status` e `test:integration`.
+- **Consequência**: uma porta errada passa a falhar antes de qualquer conexão; a identidade do
+  banco é conferida com `pnpm db:port` e `docker ps --filter publish=5433` antes das migrations.

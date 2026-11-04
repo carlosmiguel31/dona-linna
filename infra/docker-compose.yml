@@ -13,8 +13,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-donalinna_dev}
       TZ: America/Sao_Paulo
     ports:
-      # Exposto apenas no localhost da máquina
-      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+      # Host 127.0.0.1:5433 -> container 5432. A 5433 evita conflito com outros
+      # PostgreSQL da máquina, que normalmente usam 5432. Exposto só no localhost.
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Cria donalinna_test na primeira inicialização (somente leitura)

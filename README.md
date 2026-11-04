@@ -41,7 +41,7 @@ Copy-Item apps\storefront\.env.example apps\storefront\.env.local
 Copy-Item apps\admin\.env.example apps\admin\.env.local
 # Edite infra\.env e apps\api\.env: use a MESMA senha nos dois arquivos.
 
-pnpm db:up               # sobe o PostgreSQL em 127.0.0.1:5432
+pnpm db:up               # sobe o PostgreSQL da Dona Linna em 127.0.0.1:5433
 pnpm db:migrate:deploy   # aplica as migrations versionadas
 pnpm dev                 # storefront :3000, admin :5173, api :3333
 ```

@@ -14,7 +14,7 @@ export function testDatabaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL
   if (!url) {
     throw new Error(
-      'TEST_DATABASE_URL não definida. Veja docs/LOCAL_DATABASE.md (ex.: ...@127.0.0.1:5432/donalinna_test).',
+      'TEST_DATABASE_URL não definida. Veja docs/LOCAL_DATABASE.md (ex.: ...@127.0.0.1:5433/donalinna_test).',
     )
   }
   const name = new URL(url).pathname.replace(/^\//, '')
