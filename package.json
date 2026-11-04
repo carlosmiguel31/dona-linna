@@ -1,0 +1,42 @@
+{
+  "name": "dona-linna",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Dona Linna: e-commerce de bolsas femininas (monorepo)",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "pnpm": ">=10.34.0 <11"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @dona-linna/shared build && pnpm --parallel --filter \"./apps/*\" --filter @dona-linna/shared dev",
+    "dev:api": "pnpm --filter @dona-linna/shared build && pnpm --filter @dona-linna/api dev",
+    "dev:storefront": "pnpm --filter @dona-linna/shared build && pnpm --filter @dona-linna/storefront dev",
+    "dev:admin": "pnpm --filter @dona-linna/shared build && pnpm --filter @dona-linna/admin dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm --filter @dona-linna/shared build && pnpm -r typecheck",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm --filter @dona-linna/shared build && pnpm -r test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "clean": "node scripts/clean.mjs",
+    "db:up": "docker compose -f infra/docker-compose.yml --env-file infra/.env up -d",
+    "db:down": "docker compose -f infra/docker-compose.yml --env-file infra/.env down",
+    "db:generate": "pnpm --filter @dona-linna/api db:generate"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.4.5",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.7",
+    "globals": "17.14.0",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1"
+  }
+}

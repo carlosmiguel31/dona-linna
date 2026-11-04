@@ -1,0 +1,18 @@
+// Dona Linna — schema Prisma
+//
+// RODADA 00: apenas a fundação. Os modelos comerciais (produtos, variações,
+// estoque, pedidos, pagamentos, envios, clientes, cupons, auditoria) estão
+// desenhados em docs/DATABASE_DESIGN.md e serão criados, com migrations
+// revisadas, a partir da Rodada 01 — somente após aprovação humana.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 10 não executa scripts de instalação de dependências por padrão.
+# Liberamos apenas os pacotes que realmente precisam deles.
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - prisma
+  - esbuild
+  - sharp
+  - '@tailwindcss/oxide'
+  - unrs-resolver
+
+# Versões exatas no package.json: atualizações são decisões explícitas.
+savePrefix: ''

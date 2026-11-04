@@ -1,0 +1,41 @@
+# Dependências
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+coverage/
+
+# Cliente Prisma gerado
+apps/api/src/generated/
+
+# Ambiente e segredos (os .env.example SÃO versionados)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Backups de banco
+*.dump
+*.sql.gz
+backups/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+next-env.d.ts

@@ -1,0 +1,98 @@
+# Roadmap de desenvolvimento
+
+Cada rodada só começa após **aprovação humana** da anterior. Todo relatório informa testes
+executados de fato e classifica o resultado (APROVÁVEL / APROVÁVEL COM RESSALVAS / BLOQUEADO).
+
+## Rodada 00 — Fundação técnica (esta)
+
+Escopo: diagnóstico de diretório e Git, arquitetura, monorepo, apps mínimos executáveis, qualidade
+(lint/typecheck/test/build), ambiente de exemplo, documentação.
+
+Critérios de aceite:
+
+- [x] Monorepo pnpm com `storefront`, `admin`, `api`, `shared`, `infra`, `docs`
+- [x] Instalação limpa sem conflitos de versão
+- [x] Typecheck, lint, format, testes e build passando
+- [x] API com env validado, health live/ready, erros padronizados, segurança básica
+- [x] Storefront com indexação desligada por padrão; admin `noindex`
+- [x] `.env.example` sem credenciais reais; verificação de segredos
+- [x] Documentação obrigatória criada
+- [ ] Repositório Git próprio inicializado e commit inicial (depende do proprietário — ver relatório)
+- [ ] Execução validada no Windows do proprietário com Node 24
+
+## Rodada 01 — Design system e catálogo (modelo + admin de produtos)
+
+- Tokens visuais e componentes base; layout do storefront e do admin.
+- Migrations: catálogo (produtos, variações, imagens, categorias, coleções) e estoque.
+- Autenticação administrativa segura (Argon2id, sessão, 2FA) e auditoria.
+- CRUD de bolsas, variações, categorias, coleções; upload de fotos para R2.
+- **Aceite**: proprietário cadastra uma bolsa real com fotos e variações; tudo auditado; testes
+  de autorização.
+
+## Rodada 02 — Storefront de catálogo e SEO
+
+- Home, listagem, coleções, categorias, busca e filtros, página de produto `/bolsas/<slug>`.
+- Sitemap, JSON-LD, Open Graph, imagens responsivas.
+- **Aceite**: Lighthouse ≥ 90 em desempenho/SEO/acessibilidade em página de produto real.
+
+## Rodada 03 — Carrinho, estoque e pedidos
+
+- Carrinho persistente, revalidação de preço no backend, reserva de estoque com expiração.
+- Criação de pedido idempotente; máquina de estados.
+- **Aceite**: teste de concorrência prova que não há sobrevenda; idempotência testada.
+
+## Rodada 04 — Frete (Melhor Envio, sandbox)
+
+- Cotação por CEP, empacotamento, regras de frete grátis, prazo de manuseio, falhas.
+- **Aceite**: cotações reais do sandbox; indisponibilidade tratada sem valor inventado.
+
+## Rodada 05 — Pagamentos (Mercado Pago, credenciais de teste)
+
+- Checkout Pro, Pix, cartão, parcelamento; webhook autenticado; idempotência; conciliação;
+  páginas de retorno que consultam o servidor.
+- **Aceite**: fluxos aprovado/pendente/recusado/cancelado testados com contas de teste;
+  webhook repetido não duplica efeito; pagamento nunca confirmado pelo navegador.
+
+## Rodada 06 — Operação do pedido
+
+- Etiquetas e rastreio, status de envio, reembolsos, acompanhamento pelo cliente, e-mails
+  transacionais.
+
+## Rodada 07 — Admin completo
+
+- Dashboard com indicadores reais, clientes, cupons e promoções, banners, relatórios, configurações.
+
+## Rodada 08 — Conformidade e endurecimento
+
+- Páginas legais, consentimento de cookies, solicitações LGPD, testes E2E, revisão de segurança,
+  backups com teste de restauração, monitoramento.
+
+## Rodada 09 — Lançamento
+
+- Produção com credenciais reais, domínio, indexação ligada, checklist de go-live, compra real de
+  baixo valor com reembolso.
+
+## Custos operacionais conhecidos (valores a confirmar no momento da contratação)
+
+| Item                   | Natureza do custo                                                         |
+| ---------------------- | ------------------------------------------------------------------------- |
+| Mercado Pago           | Tarifa por transação (varia por meio de pagamento e prazo de recebimento) |
+| Melhor Envio           | Sem mensalidade; etiquetas pagas antecipadamente (saldo)                  |
+| Hospedagem API + banco | Mensal; banco gerenciado com backup é o item mais relevante               |
+| Storefront             | Plano gratuito pode bastar no início; avaliar limites comerciais          |
+| Cloudflare R2          | Por armazenamento; sem custo de saída de dados                            |
+| Domínio                | Anual                                                                     |
+| E-mail transacional    | Por volume (Resend, Postmark, SES etc.)                                   |
+
+## Riscos conhecidos
+
+| Risco                                              | Mitigação                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Dados comerciais/fiscais ainda não fornecidos      | Lista em `PRODUCT_REQUIREMENTS.md` §4; bloqueia lançamento, não desenvolvimento |
+| Peso/dimensões incorretos → frete errado           | Campos obrigatórios por variação; conferência no admin                          |
+| Nota fiscal fora do escopo inicial                 | Definir com o contador; integração futura (ex.: emissor NF-e)                   |
+| Webhook perdido ou atrasado                        | Conciliação periódica + página de retorno consultando servidor                  |
+| Sobrevenda em pico de acesso                       | Reserva atômica no banco + testes de concorrência                               |
+| Dependência de um só desenvolvedor                 | Documentação por rodada, decisões registradas                                   |
+| Versões muito recentes (Prisma 7, Next 16, Vite 8) | Versões fixadas; atualização como decisão explícita                             |
+| Perda de dados                                     | Backup gerenciado + cópia externa + restauração testada                         |

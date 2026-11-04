@@ -1,0 +1,27 @@
+# Ambiente LOCAL de desenvolvimento. Não usar em produção.
+# Uso (na raiz do projeto): pnpm db:up  /  pnpm db:down
+# Requer infra/.env (copie de infra/.env.example e defina a senha).
+name: dona-linna
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-donalinna}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD em infra/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-donalinna_dev}
+      TZ: America/Sao_Paulo
+    ports:
+      # Exposto apenas no localhost da máquina
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
