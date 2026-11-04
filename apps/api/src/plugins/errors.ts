@@ -1,6 +1,7 @@
 import { ERROR_CODES, type ApiErrorBody } from '@dona-linna/shared'
 import type { FastifyError, FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
+import { AppError } from '../lib/app-error.js'
 
 /**
  * Tratamento de erros consistente: toda falha sai no formato ApiErrorBody,
@@ -18,7 +19,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
     return reply.status(404).send(body)
   })
 
-  app.setErrorHandler((error: FastifyError, request, reply) => {
+  app.setErrorHandler((error: FastifyError | AppError | ZodError, request, reply) => {
     if (error instanceof ZodError) {
       const body: ApiErrorBody = {
         error: {
@@ -29,6 +30,18 @@ export function registerErrorHandling(app: FastifyInstance): void {
         },
       }
       return reply.status(400).send(body)
+    }
+
+    if (error instanceof AppError) {
+      const body: ApiErrorBody = {
+        error: {
+          code: error.code,
+          message: error.message,
+          requestId: request.id,
+          ...(error.details !== undefined ? { details: error.details } : {}),
+        },
+      }
+      return reply.status(error.statusCode).header('cache-control', 'no-store').send(body)
     }
 
     const status = error.statusCode ?? 500

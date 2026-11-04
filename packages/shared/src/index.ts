@@ -2,6 +2,8 @@ export * from './money.js'
 export * from './cep.js'
 export * from './catalog.js'
 export * from './errors.js'
+export * from './catalog-schemas.js'
+export * from './catalog-dto.js'
 
 export const BRAND = {
   name: 'Dona Linna',

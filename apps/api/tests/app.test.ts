@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../src/app.js'
 import { loadEnv } from '../src/config/env.js'
+import type { PrismaClient } from '../src/generated/prisma/client.js'
 import { createDatabase, type Database } from '../src/lib/database.js'
 
 const baseEnv = {
@@ -12,6 +13,8 @@ const baseEnv = {
 
 function fakeDb(up: boolean): Database {
   return {
+    // Rotas de catálogo não são exercitadas aqui (ver tests/integration).
+    prisma: {} as PrismaClient,
     ping: async () => {
       if (!up) throw new Error('connection refused')
     },

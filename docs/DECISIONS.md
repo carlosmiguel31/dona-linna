@@ -95,3 +95,53 @@ junto com o design system (ver `DESIGN_DIRECTION.md`).
 ## D-013 — Catálogo exclusivamente de bolsas · Aceita
 
 Codificado em `CATALOG_SCOPE`/`PRODUCT_TYPES` e coberto por teste. Ampliar exige nova decisão.
+
+## D-014 — Migration gerada pelo engine oficial em WASM neste ambiente · Aceita (Rodada 01.A)
+
+- **Contexto**: o ambiente de desenvolvimento do assistente não consegue baixar o binário
+  `schema-engine` (`binaries.prisma.sh` bloqueado).
+- **Decisão**: o SQL da migration foi gerado pelo `@prisma/schema-engine-wasm` **do mesmo commit**
+  do Prisma 7.10.1 (`d1b3f377`), em ferramenta local fora do repositório; o drift foi verificado
+  (diff vazio). No Windows, `prisma migrate deploy`/`migrate diff` usam o binário normal.
+- **Consequência**: nenhuma dependência nova no projeto. Recomenda-se rodar a verificação de drift
+  do `docs/LOCAL_DATABASE.md` §4 uma vez no Windows.
+
+## D-015 — Restrições além do Prisma ficam na migration · Aceita
+
+CHECKs, índice parcial e trigger de imutabilidade ficam na parte 2 da migration (lista em
+`DATABASE_DESIGN.md`). O banco é a última linha de defesa; o Zod repete as regras para dar
+mensagens claras.
+
+## D-016 — `color_hex` como VARCHAR(7) · Aceita
+
+Equivalente a CHAR(7) com a CHECK `^#[0-9A-F]{6}$`, sem o preenchimento com espaços do CHAR.
+
+## D-017 — Catálogo público não expõe quantidades · Aceita
+
+A API pública devolve apenas `available: boolean` por variação/produto. Quantidades são
+informação comercial e ficam restritas ao admin.
+
+## D-018 — Visibilidade pública · Aceita
+
+Produto aparece na loja se `status = active` **e** tiver ao menos uma variação ativa. Sem estoque,
+continua visível como "Esgotada". Preço exibido = menor preço efetivo entre variações ativas.
+
+## D-019 — Tailwind CSS 4 com tokens compartilhados · Aceita (substitui D-010)
+
+Tokens em `packages/shared/styles/theme.css` (`@theme`), consumidos pelo storefront
+(`@tailwindcss/postcss`) e pelo admin (`@tailwindcss/vite`). Justificativa: mesma ferramenta do
+Linktree, uma única fonte de cores/tipografia, menos CSS manual. Contraste dos textos verificado
+(AA ≥ 4.5:1 sobre branco e cream).
+
+## D-020 — Storefront renderizado sob demanda com cache de dados · Aceita
+
+Páginas do catálogo usam renderização dinâmica e `fetch` com revalidação de 60 s: o build não
+depende da API, o SEO recebe HTML completo e, se a API cair, respostas já em cache continuam
+sendo servidas; sem cache, a página mostra estado de erro (nunca dados inventados).
+`loading.tsx` fica em grupos de rota `(lista)`/`(inicio)` para que páginas dinâmicas
+(`/bolsas/[slug]`, `/colecoes/[slug]`) respondam **404 real** (sem streaming antes do `notFound`).
+
+## D-021 — Filtros e variação via URL, sem JavaScript obrigatório · Aceita
+
+Filtros são formulário GET; escolha de cor é `?cor=SKU`; menu do celular usa `<details>`.
+URLs compartilháveis; páginas filtradas recebem `noindex, follow` e `canonical` da listagem.

@@ -30,6 +30,17 @@ const envSchema = z
     CORS_ORIGINS: csv,
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /** URL pública base das imagens (ex.: domínio público do bucket R2). Vazio = sem URL. */
+    ASSETS_PUBLIC_BASE_URL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v ? v : undefined))
+      .pipe(
+        z
+          .url({ protocol: /^https?$/, error: 'ASSETS_PUBLIC_BASE_URL deve ser uma URL' })
+          .optional(),
+      ),
     /** Atrás de proxy reverso (Cloudflare, Nginx) precisa ser true para obter o IP real. */
     TRUST_PROXY: z
       .enum(['true', 'false'])
@@ -46,6 +57,13 @@ const envSchema = z
           code: 'custom',
           path: ['CORS_ORIGINS'],
           message: 'em produção todas as origens devem usar https://',
+        })
+      }
+      if (env.ASSETS_PUBLIC_BASE_URL && !env.ASSETS_PUBLIC_BASE_URL.startsWith('https://')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ASSETS_PUBLIC_BASE_URL'],
+          message: 'em produção deve usar https://',
         })
       }
     }

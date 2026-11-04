@@ -1,84 +1,19 @@
-/* Tokens herdados da identidade do Linktree (ver docs/DESIGN_DIRECTION.md).
-   O design completo da loja começa na Rodada 01. */
-:root {
-  --color-rose-light: #efddd3;
-  --color-rose-burnt: #ce9480;
-  --color-rose-deep: #935b4b;
-  --color-cocoa: #845347;
-  --color-ink: #5a3830;
-  --color-cream: #faf4f0;
-  --font-serif: 'Cormorant Garamond', ui-serif, Georgia, serif;
-  --font-sans: 'Jost', ui-sans-serif, system-ui, sans-serif;
+@import 'tailwindcss';
+@import '@dona-linna/shared/theme.css';
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream font-sans text-ink antialiased;
+    min-height: 100dvh;
+  }
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  min-height: 100dvh;
-  background: var(--color-cream);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-.foundation {
-  display: grid;
-  place-content: center;
+/* Ornamento da marca: dois traços com losango central (herdado do Linktree) */
+@utility ornament {
+  display: inline-flex;
+  align-items: center;
   gap: 0.75rem;
-  min-height: 100dvh;
-  padding: 2rem;
-  text-align: center;
-}
-
-.eyebrow {
-  margin: 0;
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0.38em;
-  text-transform: uppercase;
-  color: var(--color-cocoa);
-}
-
-h1 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 500;
-  font-size: clamp(2rem, 6vw, 3rem);
-}
-
-.lead {
-  margin: 0;
-  color: var(--color-rose-deep);
-}
-
-.status {
-  display: grid;
-  gap: 0.25rem;
-  margin: 1.5rem 0 0;
-  font-size: 0.85rem;
-}
-
-.status div {
-  display: flex;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.status dt {
-  color: var(--color-cocoa);
-}
-
-.status dd {
-  margin: 0;
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-cocoa);
-  outline-offset: 3px;
 }

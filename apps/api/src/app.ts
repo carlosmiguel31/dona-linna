@@ -8,6 +8,7 @@ import type { Env } from './config/env.js'
 import type { Database } from './lib/database.js'
 import { buildLoggerOptions } from './lib/logger.js'
 import { registerErrorHandling } from './plugins/errors.js'
+import { catalogRoutes } from './modules/catalog/routes.js'
 import { healthRoutes } from './routes/health.js'
 
 export type AppDeps = { env: Env; db: Database }
@@ -44,10 +45,14 @@ export async function buildApp({ env, db }: AppDeps): Promise<FastifyInstance> {
   app.get('/', async () => ({
     name: `${BRAND.name} API`,
     catalogScope: CATALOG_SCOPE,
-    round: '00-foundation',
+    round: '01a-catalog',
   }))
 
   await app.register(healthRoutes, { db })
+  await app.register(catalogRoutes, {
+    prisma: db.prisma,
+    assetsBaseUrl: env.ASSETS_PUBLIC_BASE_URL,
+  })
 
   app.addHook('onClose', async () => {
     await db.close()

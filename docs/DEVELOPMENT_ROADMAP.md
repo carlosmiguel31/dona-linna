@@ -17,10 +17,26 @@ Critérios de aceite:
 - [x] Storefront com indexação desligada por padrão; admin `noindex`
 - [x] `.env.example` sem credenciais reais; verificação de segredos
 - [x] Documentação obrigatória criada
-- [ ] Repositório Git próprio inicializado e commit inicial (depende do proprietário — ver relatório)
-- [ ] Execução validada no Windows do proprietário com Node 24
+- [x] Repositório Git próprio inicializado e commit inicial (`e2acf18`, pelo proprietário)
+- [x] Execução validada no Windows do proprietário com Node 24 (relatado pelo proprietário)
 
-## Rodada 01 — Design system e catálogo (modelo + admin de produtos)
+## Rodada 01.A — Design system, catálogo de bolsas e banco (concluída, aguardando aprovação)
+
+- [x] Tokens e componentes do storefront e do admin (mobile-first)
+- [x] Home, catálogo (busca, coleção, preço, ordenação, disponibilidade, paginação), produto
+      `/bolsas/<slug>`, coleções; estados vazio, erro, carregamento e 404 real
+- [x] Migration de catálogo e estoque com restrições no banco; drift zero
+- [x] API pública somente leitura: produtos, produto por slug, coleções, produtos da coleção
+- [x] Serviço de estoque com reserva atômica (sem exposição HTTP)
+- [x] Testes de integração com PostgreSQL real (67)
+- [ ] PostgreSQL via Docker validado no Windows (pendente: ambiente do assistente sem Docker Hub)
+
+## Rodada 01.B — Autenticação administrativa e cadastro de bolsas
+
+- Autenticação segura (Argon2id, sessão, 2FA), papéis e auditoria.
+- CRUD de bolsas, variações, coleções, estoque (movimentações) e upload de fotos para R2.
+
+## Rodada 01 (plano original) — Design system e catálogo (modelo + admin de produtos)
 
 - Tokens visuais e componentes base; layout do storefront e do admin.
 - Migrations: catálogo (produtos, variações, imagens, categorias, coleções) e estoque.

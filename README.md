@@ -2,8 +2,9 @@
 
 Monorepo da loja virtual própria da Dona Linna. **Catálogo da primeira versão: exclusivamente bolsas.**
 
-> Estado atual: **Rodada 00 — fundação técnica**. Ainda não há catálogo, carrinho, checkout,
-> pagamentos ou frete. Nada disso é simulado.
+> Estado atual: **Rodada 01.A** — design system, catálogo de bolsas (somente leitura) e banco de
+> catálogo/estoque. Ainda não há carrinho, checkout, pagamentos, frete nem login administrativo.
+> Nada disso é simulado.
 
 ## Estrutura
 
@@ -40,11 +41,25 @@ Copy-Item apps\storefront\.env.example apps\storefront\.env.local
 Copy-Item apps\admin\.env.example apps\admin\.env.local
 # Edite infra\.env e apps\api\.env: use a MESMA senha nos dois arquivos.
 
-pnpm db:up        # sobe o PostgreSQL em 127.0.0.1:5432
-pnpm dev          # storefront :3000, admin :5173, api :3333
+pnpm db:up               # sobe o PostgreSQL em 127.0.0.1:5432
+pnpm db:migrate:deploy   # aplica as migrations versionadas
+pnpm dev                 # storefront :3000, admin :5173, api :3333
 ```
 
-Verificações: http://127.0.0.1:3333/health/live e http://127.0.0.1:3333/health/ready
+Verificações: http://127.0.0.1:3333/health/ready e http://127.0.0.1:3333/v1/store/products.
+Banco, migrations e testes de integração no Windows: [`docs/LOCAL_DATABASE.md`](docs/LOCAL_DATABASE.md).
+
+## API pública do catálogo (somente leitura)
+
+| Método e rota                              | Descrição                                                                                                                                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/store/products`                   | Bolsas publicadas. Query: `page`, `pageSize` (≤ 48), `q`, `collection`, `minPriceCents`, `maxPriceCents`, `sort` (`featured`/`newest`/`price_asc`/`price_desc`/`name_asc`), `availability` (`all`/`in_stock`), `featured` |
+| `GET /v1/store/products/:slug`             | Detalhe da bolsa (404 se não publicada)                                                                                                                                                                                   |
+| `GET /v1/store/collections`                | Coleções publicadas com contagem de bolsas visíveis                                                                                                                                                                       |
+| `GET /v1/store/collections/:slug`          | Detalhe da coleção                                                                                                                                                                                                        |
+| `GET /v1/store/collections/:slug/products` | Bolsas da coleção (mesmos filtros)                                                                                                                                                                                        |
+
+Respostas: `{ data }` ou `{ data, pagination }`; erros: `{ error: { code, message, requestId } }`.
 
 ## Comandos
 

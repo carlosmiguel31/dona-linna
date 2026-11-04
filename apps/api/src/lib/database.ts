@@ -1,13 +1,14 @@
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '../generated/prisma/client.js'
 
-/** Contrato mínimo que as rotas usam; permite testar sem banco real. */
+/** Contrato que as rotas usam. `ping` e `close` permitem testar health sem banco real. */
 export type Database = {
+  prisma: PrismaClient
   ping(): Promise<void>
   close(): Promise<void>
 }
 
-export function createDatabase(databaseUrl: string): Database & { prisma: PrismaClient } {
+export function createDatabase(databaseUrl: string): Database {
   const adapter = new PrismaPg({
     connectionString: databaseUrl,
     // Evita que o readiness check fique pendurado se o banco estiver fora.

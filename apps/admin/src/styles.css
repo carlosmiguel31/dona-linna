@@ -1,61 +1,9 @@
-:root {
-  --color-rose-light: #efddd3;
-  --color-rose-burnt: #ce9480;
-  --color-rose-deep: #935b4b;
-  --color-cocoa: #845347;
-  --color-ink: #5a3830;
-  --color-cream: #faf4f0;
-  --font-serif: 'Cormorant Garamond', ui-serif, Georgia, serif;
-  --font-sans: 'Jost', ui-sans-serif, system-ui, sans-serif;
-}
+@import 'tailwindcss';
+@import '@dona-linna/shared/theme.css';
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  min-height: 100dvh;
-  background: #fff;
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-}
-
-.foundation {
-  display: grid;
-  place-content: center;
-  gap: 0.75rem;
-  min-height: 100dvh;
-  padding: 2rem;
-  text-align: center;
-}
-
-.eyebrow {
-  margin: 0;
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0.38em;
-  text-transform: uppercase;
-  color: var(--color-cocoa);
-}
-
-h1 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 500;
-  font-size: 2.25rem;
-}
-
-.lead,
-.note {
-  margin: 0;
-}
-
-.note {
-  max-width: 32rem;
-  font-size: 0.9rem;
-  color: var(--color-rose-deep);
+@layer base {
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+    min-height: 100dvh;
+  }
 }

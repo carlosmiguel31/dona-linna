@@ -21,12 +21,15 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "pnpm --filter @dona-linna/shared build && pnpm -r test",
+    "test:integration": "pnpm --filter @dona-linna/shared build && pnpm --filter @dona-linna/api test:integration",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "check:secrets": "node scripts/check-secrets.mjs",
     "clean": "node scripts/clean.mjs",
     "db:up": "docker compose -f infra/docker-compose.yml --env-file infra/.env up -d",
     "db:down": "docker compose -f infra/docker-compose.yml --env-file infra/.env down",
-    "db:generate": "pnpm --filter @dona-linna/api db:generate"
+    "db:generate": "pnpm --filter @dona-linna/api db:generate",
+    "db:migrate:deploy": "pnpm --filter @dona-linna/api db:deploy",
+    "db:status": "pnpm --filter @dona-linna/api db:status"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

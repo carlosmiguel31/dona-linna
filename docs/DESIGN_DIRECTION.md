@@ -70,3 +70,28 @@ contraste AA — a definir na Rodada 01.
    desktop; página de produto com galeria vertical; rodapé com dados legais obrigatórios.
 4. Admin: mesma tipografia, fundo branco, densidade maior, foco em legibilidade.
 5. Meta de acessibilidade: WCAG 2.2 AA.
+
+## 8. Implementado na Rodada 01.A
+
+- Tokens Tailwind 4 em `packages/shared/styles/theme.css` (cores da marca + estados com contraste
+  AA, tipografia, raios, sombras, animações respeitando `prefers-reduced-motion`).
+- Storefront (`apps/storefront/src/components`): Button/ButtonLink, Badge, Container, Ornament,
+  Eyebrow, SectionHeading, Skeleton, EmptyState, ErrorState, StatusTag, ContentPlaceholder, Field/
+  Input/Select/Checkbox, Pagination, Price, Header (menu `<details>` no celular + busca), Footer,
+  Wordmark, ProductImage (placeholder "Foto em breve"), ProductCard/Grid/Skeleton, CatalogFilters,
+  CatalogResults, CollectionCard, ProductGallery, ProductDetailView.
+- Admin (`apps/admin/src/components`): AdminShell (navegação planejada, módulos futuros
+  desabilitados), Button, Badge, Card, PageHeader, Alert, EmptyState, Field/Input/Select, DataTable.
+- Prévias de desenvolvimento com dados **fictícios identificados**: `/dev/componentes` no
+  storefront (404 em produção) e item "Componentes" no admin (só em `pnpm dev`).
+
+## 9. Recursos pendentes (fornecer pela Dona Linna)
+
+| Recurso                                                                                               | Onde aparece hoje                 | Placeholder atual                                                            |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
+| Logotipo oficial em alta resolução (+ versão horizontal, se houver) e autorização para usá-lo na loja | Cabeçalho                         | Nome em texto, caixa alta espaçada (`Wordmark.tsx`) — não é um logotipo novo |
+| Slogan da loja (o do Linktree cita "beachwear")                                                       | Hero                              | Título neutro "Bolsas Dona Linna"                                            |
+| Foto principal do hero                                                                                | Página inicial                    | Hero tipográfico com gradiente da marca                                      |
+| Texto de apresentação da marca                                                                        | Seção "A Dona Linna"              | Caixa "A confirmar"                                                          |
+| Fotos dos produtos no bucket (R2) + `ASSETS_PUBLIC_BASE_URL`                                          | Cards e página de produto         | "Foto em breve"                                                              |
+| Canal de atendimento, políticas, dados da empresa                                                     | Rodapé e "Como funciona a compra" | Selos "A confirmar" / "Em breve"                                             |

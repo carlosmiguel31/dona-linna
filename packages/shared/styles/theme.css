@@ -1,0 +1,81 @@
+/*
+ * Design tokens da Dona Linna (Tailwind CSS 4).
+ * Paleta e tipografia herdadas da identidade do Linktree — ver docs/DESIGN_DIRECTION.md.
+ * Contraste verificado (WCAG AA ≥ 4.5:1 para texto) sobre white e cream.
+ * Uso: @import '@dona-linna/shared/theme.css';  (depois de @import 'tailwindcss')
+ */
+@theme {
+  /* Marca */
+  --color-rose-light: #efddd3; /* fundos suaves */
+  --color-rose-mist: #f6ebe4; /* fundo de cartões/placeholder */
+  --color-rose-burnt: #ce9480; /* SOMENTE decorativo (2.6:1 — não usar em texto) */
+  --color-rose-deep: #935b4b; /* texto de destaque, preços (5.5:1 sobre branco) */
+  --color-cocoa: #845347; /* botões primários, foco, ícones (6.4:1) */
+  --color-ink: #5a3830; /* texto principal (10.3:1) */
+  --color-muted: #7a5a50; /* texto secundário (6.2:1) */
+  --color-cream: #faf4f0; /* fundo da página */
+  --color-line: #ead8cd; /* bordas e divisores */
+
+  /* Estados */
+  --color-success: #2f6b4f;
+  --color-success-soft: #e6f0ea;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #f7eddb;
+  --color-danger: #a33a2f;
+  --color-danger-soft: #f7e3e0;
+
+  /* Tipografia */
+  --font-serif: 'Cormorant Garamond', ui-serif, Georgia, serif;
+  --font-sans: 'Jost', ui-sans-serif, system-ui, sans-serif;
+
+  /* Forma */
+  --radius-card: 1.4rem;
+  --radius-control: 0.9rem;
+
+  /* Sombras em tom cacau */
+  --shadow-soft: 0 1px 2px rgb(132 83 71 / 0.06), 0 6px 18px -8px rgb(132 83 71 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(132 83 71 / 0.06), 0 12px 28px -10px rgb(132 83 71 / 0.28);
+
+  /* Movimento */
+  --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 0.7s var(--ease-brand) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes shimmer {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.55;
+    }
+  }
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-cocoa);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

@@ -1,7 +1,54 @@
 # Modelagem inicial do banco de dados
 
-PostgreSQL 17 + Prisma 7. **Na Rodada 00 o `schema.prisma` não tem modelos**: esta é a proposta a
-ser revisada e aprovada antes de virar migration (Rodada 01 em diante).
+PostgreSQL 17 + Prisma 7.
+
+**Status (Rodada 01.A):** catálogo e estoque **implementados** na migration
+`20261104193000_catalog_inventory` (ver §Implementado). As demais entidades continuam como
+proposta e entram nas rodadas indicadas no roadmap.
+
+## Implementado na Rodada 01.A
+
+| Tabela                                | Observações                                                                                                                                                                                           |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `products`                            | `product_type` é enum com o único valor `bolsa`; `status` draft/active/inactive; `price_cents` base; `compare_at_price_cents`; `reference_code` (identificação comercial, único); SEO; `published_at` |
+| `product_variants`                    | SKU único; cor, `color_hex`, `model`; `price_cents` opcional (sobrepõe o do produto); `weight_g`, `height_mm`, `width_mm`, `length_mm` = **bolsa embalada, para frete**                               |
+| `product_images`                      | `storage_key` (R2), `alt` obrigatório, `position`, `is_primary`; imagem de variação referencia `(variant_id, product_id)` — FK composta garante que é do mesmo produto                                |
+| `collections` / `collection_products` | status draft/published, `position`; vínculo N:N com posição                                                                                                                                           |
+| `inventory`                           | `on_hand`, `reserved`; **disponível = on_hand − reserved** (derivado, nunca armazenado)                                                                                                               |
+| `inventory_movements`                 | `type` (inbound/adjustment/sale/return/loss), `quantity_delta` ≠ 0, `on_hand_after`, `reason`, `source` (admin/system), `actor_id`, referência da operação; **somente inserção** (trigger)            |
+| `stock_reservations`                  | `quantity`, `status` (active/consumed/released/expired), `expires_at`, referência da operação                                                                                                         |
+
+Categorias (`categories`) foram **adiadas**: os filtros pedidos nesta rodada são por coleção e
+preço. `actor_id` ainda não tem FK porque `admin_users` nasce na Rodada 01.B.
+
+### Restrições (parte 2 da migration — o Prisma não as descreve)
+
+| Regra                                                              | Constraint                                                                                               |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Slug: `^[a-z0-9]+(-[a-z0-9]+)*$`                                   | `products_slug_format_chk`, `collections_slug_format_chk`                                                |
+| Preço > 0; preço "de" > preço; preço de variação > 0               | `products_price_positive_chk`, `products_compare_at_gt_price_chk`, `product_variants_price_positive_chk` |
+| Produto ativo exige `published_at`                                 | `products_active_requires_published_at_chk`                                                              |
+| SKU `^[A-Z0-9][A-Z0-9-]{1,63}$`; cor hex `#RRGGBB`                 | `product_variants_sku_format_chk`, `product_variants_color_hex_chk`                                      |
+| Peso 1–30 000 g; cada dimensão 1–1 000 mm                          | `product_variants_*_range_chk`                                                                           |
+| Textos obrigatórios não vazios (nome, descrição, cor, alt, motivo) | `*_not_blank_chk`                                                                                        |
+| Uma imagem principal por produto                                   | índice único parcial `product_images_one_primary_per_product_idx`                                        |
+| `on_hand ≥ 0`, `reserved ≥ 0`, `reserved ≤ on_hand`                | `inventory_*_chk`                                                                                        |
+| Movimentação ≠ 0 e `on_hand_after ≥ 0`; histórico imutável         | `inventory_movements_*_chk`, trigger `inventory_movements_immutable_trg`                                 |
+| Reserva > 0 e expira depois de criada                              | `stock_reservations_*_chk`                                                                               |
+
+Verificado: aplicar a migration e comparar o banco com `schema.prisma` resulta em diff vazio — o
+Prisma não tentará remover essas restrições em migrations futuras.
+
+### Concorrência de estoque (`apps/api/src/modules/inventory/service.ts`)
+
+- Reserva: `UPDATE inventory SET reserved = reserved + q WHERE ... AND on_hand - reserved >= q`
+  — atualização condicional atômica; sem linha afetada = estoque insuficiente (409).
+- Movimentação: `UPDATE ... SET on_hand = on_hand + delta WHERE on_hand + delta >= reserved`,
+  com o registro em `inventory_movements` na mesma transação.
+- Liberação/expiração: `UPDATE stock_reservations ... WHERE status = 'active'` (idempotente).
+- Teste real: 20 reservas simultâneas sobre 5 unidades → exatamente 5 confirmadas.
+
+## Proposta original (Rodada 00)
 
 ## Convenções
 
