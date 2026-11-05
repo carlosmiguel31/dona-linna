@@ -20,8 +20,22 @@ export function productJsonLd(product: PublicProductDetail, siteUrl: string | nu
       // schema.org espera o valor em reais com ponto decimal, sem float: centavos → "189.90"
       price: `${Math.trunc(v.priceCents / 100)}.${String(v.priceCents % 100).padStart(2, '0')}`,
       availability: v.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      itemCondition: 'https://schema.org/NewCondition',
       ...(url ? { url: `${url}?cor=${encodeURIComponent(v.sku)}` } : {}),
+    })),
+  }
+}
+
+/** BreadcrumbList (schema.org). Exige URLs absolutas: sem URL definitiva do site, não é gerado. */
+export function breadcrumbJsonLd(items: { href: string; label: string }[], siteUrl: string | null) {
+  if (!siteUrl || items.length === 0) return null
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((c, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: c.label,
+      item: `${siteUrl}${c.href === '/' ? '' : c.href}`,
     })),
   }
 }

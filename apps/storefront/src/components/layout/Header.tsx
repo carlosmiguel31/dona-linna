@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Container } from '../ui/primitives'
+import { MobileMenu } from './MobileMenu'
 import { Wordmark } from './Wordmark'
 
 export const NAV_LINKS = [
@@ -84,30 +85,33 @@ export function Header() {
           <SearchForm id="busca-desktop" />
         </div>
 
-        <details className="group md:hidden">
-          <summary className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-ink hover:bg-rose-mist [&::-webkit-details-marker]:hidden">
-            <span className="sr-only">Abrir menu</span>
-            <svg
-              viewBox="0 0 24 24"
-              className="size-6 group-open:hidden"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              aria-hidden="true"
-            >
-              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
-            </svg>
-            <svg
-              viewBox="0 0 24 24"
-              className="hidden size-6 group-open:block"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              aria-hidden="true"
-            >
-              <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-            </svg>
-          </summary>
+        <MobileMenu
+          summary={
+            <summary className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-ink hover:bg-rose-mist [&::-webkit-details-marker]:hidden">
+              <span className="sr-only">Abrir menu</span>
+              <svg
+                viewBox="0 0 24 24"
+                className="size-6 group-open:hidden"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden="true"
+              >
+                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+              </svg>
+              <svg
+                viewBox="0 0 24 24"
+                className="hidden size-6 group-open:block"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden="true"
+              >
+                <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+              </svg>
+            </summary>
+          }
+        >
           <div className="absolute inset-x-0 top-16 border-b border-line bg-cream px-5 pb-6 pt-4 shadow-lift">
             <SearchForm id="busca-mobile" />
             <nav aria-label="Principal (celular)" className="mt-4">
@@ -125,7 +129,7 @@ export function Header() {
               </ul>
             </nav>
           </div>
-        </details>
+        </MobileMenu>
       </Container>
     </header>
   )

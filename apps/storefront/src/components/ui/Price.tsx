@@ -1,4 +1,4 @@
-import { formatBRL } from '@dona-linna/shared'
+import { formatBRL } from '@dona-linna/shared/format'
 
 /** Exibe preço vindo da API (centavos). Nunca calcula preço no frontend. */
 export function Price({

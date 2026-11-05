@@ -92,10 +92,12 @@ describe('página de produto', () => {
     const p = detail()
     render(<ProductDetailView product={p} selected={selectVariant(p, 'T-PRETO')} />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bolsa Teste')
-    expect(screen.getAllByText('Esgotada').length).toBeGreaterThan(0)
-    expect(screen.getByText(/compra pelo site será liberada em breve/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /comprar|carrinho/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Preto/ })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Esgotada nesta cor')).toBeInTheDocument()
+    expect(screen.getByText(/compra pelo site ainda não está disponível/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /comprar|carrinho|sacola/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Preto/ })).toBeChecked()
   })
 })
 

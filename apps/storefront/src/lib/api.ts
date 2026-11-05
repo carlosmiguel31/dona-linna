@@ -1,5 +1,6 @@
 import type {
   Paginated,
+  PublicCatalogFacets,
   PublicCollection,
   PublicProductDetail,
   PublicProductSummary,
@@ -85,6 +86,17 @@ export function createApiClient(baseUrl = apiBaseUrl(), fetchImpl: FetchLike = f
         { allowNotFound: true },
       )
       return body?.data ?? null
+    },
+    async getFacets(collection?: string): Promise<PublicCatalogFacets> {
+      const qs = collection ? `?collection=${encodeURIComponent(collection)}` : ''
+      return (await request<Single<PublicCatalogFacets>>(`/v1/store/facets${qs}`))!.data
+    },
+    async getRelated(slug: string): Promise<PublicProductSummary[]> {
+      const body = await request<{ data: PublicProductSummary[] }>(
+        `/v1/store/products/${encodeURIComponent(slug)}/related`,
+        { allowNotFound: true },
+      )
+      return body?.data ?? []
     },
     async listCollectionProducts(slug: string, query: URLSearchParams) {
       const qs = query.toString()

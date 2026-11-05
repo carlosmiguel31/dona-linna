@@ -33,7 +33,10 @@ export function SectionHeading({
   description,
   align = 'left',
   as: Tag = 'h2',
+  id,
 }: {
+  /** id do título (para aria-labelledby da seção apontar só para ele). */
+  id?: string
   eyebrow?: string
   title: string
   description?: ReactNode
@@ -44,7 +47,10 @@ export function SectionHeading({
   return (
     <div className={`flex flex-col gap-3 ${center ? 'items-center text-center' : ''}`}>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <Tag className="font-serif text-[2rem] font-medium italic leading-tight text-ink sm:text-[2.5rem]">
+      <Tag
+        id={id}
+        className="font-serif text-[2rem] font-medium italic leading-tight text-ink sm:text-[2.5rem]"
+      >
         {title}
       </Tag>
       {center && <Ornament />}

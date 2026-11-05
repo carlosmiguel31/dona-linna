@@ -1,11 +1,15 @@
+import Image from 'next/image'
 import type { PublicImage } from '@dona-linna/shared'
+import { isOptimizable } from '@/lib/image-config'
 
 /** Proporção das fotos da loja (900 × 1600) — mostra a bolsa inteira, com alças. */
 export const PHOTO_ASPECT = '9 / 16'
 
+const PREFIXES = (process.env.NEXT_PUBLIC_IMAGE_PREFIXES ?? '').split(',').filter(Boolean)
+
 /**
- * Foto do produto. Sem URL pública (bucket ainda não configurado) ou sem foto,
- * mostra um espaço reservado explícito — nunca uma foto de banco de imagens.
+ * Foto do produto. Origem configurada → next/image (tamanho certo para cada tela, AVIF/WebP);
+ * outra origem → <img> simples. Sem foto: espaço reservado explícito, nunca foto de banco de imagens.
  */
 export function ProductImage({
   image,
@@ -13,32 +17,47 @@ export function ProductImage({
   eager = false,
   sizes = '(min-width: 1024px) 25vw, 50vw',
   className = '',
+  aspect = PHOTO_ASPECT,
 }: {
   image: PublicImage | null
   fallbackAlt: string
   eager?: boolean
   sizes?: string
   className?: string
+  aspect?: string
 }) {
+  const imgClass =
+    'h-full w-full object-cover transition-transform duration-[1.2s] ease-brand group-hover:scale-[1.035]'
   return (
     <div
       className={`relative overflow-hidden rounded-card bg-rose-mist ${className}`}
-      style={{ aspectRatio: PHOTO_ASPECT }}
+      style={{ aspectRatio: aspect }}
     >
       {image?.url ? (
-        // Imagens já são otimizadas no upload (R2). next/image será avaliado
-        // quando o domínio definitivo das imagens existir (remotePatterns).
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={image.url}
-          alt={image.alt}
-          width={image.width ?? 900}
-          height={image.height ?? 1600}
-          sizes={sizes}
-          loading={eager ? 'eager' : 'lazy'}
-          decoding="async"
-          className="h-full w-full object-cover transition-transform duration-[1.2s] ease-brand group-hover:scale-[1.035]"
-        />
+        isOptimizable(image.url, PREFIXES) ? (
+          <Image
+            src={image.url}
+            alt={image.alt}
+            fill
+            sizes={sizes}
+            preload={eager}
+            loading={eager ? 'eager' : 'lazy'}
+            className={imgClass}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={image.url}
+            alt={image.alt}
+            width={image.width ?? 900}
+            height={image.height ?? 1600}
+            sizes={sizes}
+            loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : 'auto'}
+            decoding="async"
+            className={imgClass}
+          />
+        )
       ) : (
         <div
           role="img"
