@@ -23,10 +23,16 @@ export class ApiUnavailableError extends Error {
 
 export type FetchLike = (
   input: string,
-  init?: RequestInit & { next?: { revalidate?: number } },
+  init?: RequestInit & { next?: { revalidate?: number; tags?: string[] } },
 ) => Promise<Response>
 
 const DEFAULT_REVALIDATE_SECONDS = 60
+
+/**
+ * Tag de cache de todo o catálogo. O painel administrativo, via API, chama
+ * POST /api/revalidate após alterações; sem o aviso, o cache expira em 60 s.
+ */
+export const CATALOG_CACHE_TAG = 'catalog'
 
 export function apiBaseUrl(env: Record<string, string | undefined> = process.env): string {
   return (env.API_URL ?? 'http://127.0.0.1:3333').replace(/\/+$/, '')
@@ -41,7 +47,7 @@ export function createApiClient(baseUrl = apiBaseUrl(), fetchImpl: FetchLike = f
     try {
       res = await fetchImpl(`${baseUrl}${path}`, {
         headers: { accept: 'application/json' },
-        next: { revalidate: DEFAULT_REVALIDATE_SECONDS },
+        next: { revalidate: DEFAULT_REVALIDATE_SECONDS, tags: [CATALOG_CACHE_TAG] },
         signal: AbortSignal.timeout(8_000),
       })
     } catch (err) {

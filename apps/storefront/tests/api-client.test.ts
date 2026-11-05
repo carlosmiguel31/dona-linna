@@ -17,7 +17,10 @@ describe('cliente da API do catálogo', () => {
     const client = createApiClient('http://api', fetchMock)
     const res = await client.listProducts(new URLSearchParams({ page: '2' }))
     expect(res.pagination.total).toBe(0)
-    expect(fetchMock).toHaveBeenCalledWith('http://api/v1/store/products?page=2', expect.anything())
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://api/v1/store/products?page=2',
+      expect.objectContaining({ next: { revalidate: 60, tags: ['catalog'] } }),
+    )
   })
 
   it('devolve null para bolsa inexistente (404)', async () => {
