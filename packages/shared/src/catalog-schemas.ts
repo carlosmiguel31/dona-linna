@@ -50,29 +50,36 @@ const dimensionMm = (label: string) =>
     .min(LIMITS.dimensionMm.min, `${label} deve ser maior que zero`)
     .max(LIMITS.dimensionMm.max, `${label} acima de ${LIMITS.dimensionMm.max} mm`)
 
-export const productInputSchema = z
-  .object({
-    name: nonBlank(160, 'Nome'),
-    slug: slugSchema,
-    description: nonBlank(10_000, 'Descrição'),
-    material: z.string().trim().max(160).optional(),
-    status: z.enum(PRODUCT_STATUSES).default('draft'),
-    priceCents: priceCentsSchema,
-    compareAtPriceCents: priceCentsSchema.optional(),
-    referenceCode: z
-      .string()
-      .trim()
-      .transform((v) => v.toUpperCase())
-      .pipe(z.string().regex(/^[A-Z0-9][A-Z0-9-]{0,39}$/, 'Código de referência inválido'))
-      .optional(),
-    isFeatured: z.boolean().default(false),
-    seoTitle: z.string().trim().max(70).optional(),
-    seoDescription: z.string().trim().max(170).optional(),
-  })
-  .refine((p) => p.compareAtPriceCents === undefined || p.compareAtPriceCents > p.priceCents, {
-    path: ['compareAtPriceCents'],
-    message: 'O preço "de" precisa ser maior que o preço de venda',
-  })
+/** Campos da bolsa sem a regra cruzada de preço (para compor outros schemas). */
+export const productBaseSchema = z.object({
+  name: nonBlank(160, 'Nome'),
+  slug: slugSchema,
+  description: nonBlank(10_000, 'Descrição'),
+  material: z.string().trim().max(160).optional(),
+  status: z.enum(PRODUCT_STATUSES).default('draft'),
+  priceCents: priceCentsSchema,
+  compareAtPriceCents: priceCentsSchema.optional(),
+  referenceCode: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .pipe(z.string().regex(/^[A-Z0-9][A-Z0-9-]{0,39}$/, 'Código de referência inválido'))
+    .optional(),
+  isFeatured: z.boolean().default(false),
+  seoTitle: z.string().trim().max(70).optional(),
+  seoDescription: z.string().trim().max(170).optional(),
+})
+
+/** Regra: preço "de" (riscado), quando houver, maior que o preço de venda. */
+export const compareAtRefinement: [
+  (p: { priceCents: number; compareAtPriceCents?: number | undefined }) => boolean,
+  { path: PropertyKey[]; message: string },
+] = [
+  (p) => p.compareAtPriceCents === undefined || p.compareAtPriceCents > p.priceCents,
+  { path: ['compareAtPriceCents'], message: 'O preço "de" precisa ser maior que o preço de venda' },
+]
+
+export const productInputSchema = productBaseSchema.refine(...compareAtRefinement)
 
 export type ProductInput = z.infer<typeof productInputSchema>
 

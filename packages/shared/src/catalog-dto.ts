@@ -70,4 +70,6 @@ export type PublicCollection = {
   seoDescription: string | null
   /** Quantidade de bolsas visíveis na loja. */
   productCount: number
+  /** Imagem de capa (opcional). */
+  cover: PublicImage | null
 }
