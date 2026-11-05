@@ -60,11 +60,17 @@ Critérios de aceite:
 - **Aceite**: proprietário cadastra uma bolsa real com fotos e variações; tudo auditado; testes
   de autorização.
 
-## Rodada 02 — Storefront de catálogo e SEO
+## Rodada 02 — Vitrine comercial, mobile e SEO (entregue, aguardando homologação)
 
-- Home, listagem, coleções, categorias, busca e filtros, página de produto `/bolsas/<slug>`.
-- Sitemap, JSON-LD, Open Graph, imagens responsivas.
-- **Aceite**: Lighthouse ≥ 90 em desempenho/SEO/acessibilidade em página de produto real.
+- [x] Home editorial com dados reais; catálogo com busca sem acentos, filtros (coleção, cor,
+      preço, disponibilidade), ordenação e paginação na URL
+- [x] Página da bolsa com galeria, cor com preço/foto/disponibilidade, relacionadas
+- [x] Coleções com capa e ordem do painel; mobile revisado
+- [x] SEO técnico com política explícita de não indexação; imagens otimizadas
+- [x] E2E painel → vitrine (filtros, cor, edição, estoque, despublicação) em navegador real
+- Lighthouse local (celular): desempenho 90–95, acessibilidade 100; SEO 69 só por bloqueio
+  intencional de indexação. **Pendente:** medir em produção com fotos e domínio reais.
+- Categorias: o catálogo só tem bolsas e não há entidade de categoria; coleções cumprem o papel.
 
 ## Rodada 03 — Carrinho, estoque e pedidos
 

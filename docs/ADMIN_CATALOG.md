@@ -72,10 +72,8 @@ outro conteúdo) · 413 arquivo grande. Mensagens nunca expõem SQL ou nomes de 
 
 ## E2E (navegador)
 
-`pnpm e2e` executa `scripts/e2e/catalog-flow.mjs`: login → cadastro → rascunho invisível →
-foto → publicar → aparece em `/bolsas` e `/bolsas/<slug>` com preço e foto → retirar → some →
-sair limpa o login. Usa o Chrome ou Edge instalado (`playwright-core`, sem baixar navegadores).
-
-**Rode só com a API apontando para o banco de TESTE** (`donalinna_test`): o script cria a bolsa
-"Bolsa Teste E2E …". Variáveis: `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` (admin de teste),
-`E2E_ADMIN_URL`, `E2E_STORE_URL`, `E2E_BROWSER_CHANNEL=msedge|chrome`, `E2E_SCREENSHOTS`.
+Ver docs/STOREFRONT.md. `pnpm e2e` (fluxo painel → vitrine) e `pnpm e2e:seed` (vitrine de
+teste) só funcionam com a API ligada ao banco **`donalinna_test`**: a administradora de teste é
+criada nesse banco com senha aleatória em memória; se a API estiver em outro banco, o login
+falha e nada é gravado. Opcionais: `E2E_ADMIN_URL`, `E2E_STORE_URL`,
+`E2E_BROWSER_CHANNEL=msedge|chrome`, `E2E_SCREENSHOTS`, `E2E_HEADED=1`.

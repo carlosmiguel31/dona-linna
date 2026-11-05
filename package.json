@@ -35,7 +35,8 @@
     "db:ps": "docker compose -f infra/docker-compose.yml --env-file infra/.env ps",
     "db:port": "docker compose -f infra/docker-compose.yml --env-file infra/.env port postgres 5432",
     "admin:create": "node scripts/check-db-env.mjs && pnpm --filter @dona-linna/api admin:create",
-    "e2e": "node scripts/e2e/catalog-flow.mjs"
+    "e2e": "node scripts/e2e/catalog-flow.mjs",
+    "e2e:seed": "node scripts/e2e/seed-vitrine-teste.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

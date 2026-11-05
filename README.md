@@ -51,13 +51,15 @@ Banco, migrations e testes de integração no Windows: [`docs/LOCAL_DATABASE.md`
 
 ## API pública do catálogo (somente leitura)
 
-| Método e rota                              | Descrição                                                                                                                                                                                                                 |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/store/products`                   | Bolsas publicadas. Query: `page`, `pageSize` (≤ 48), `q`, `collection`, `minPriceCents`, `maxPriceCents`, `sort` (`featured`/`newest`/`price_asc`/`price_desc`/`name_asc`), `availability` (`all`/`in_stock`), `featured` |
-| `GET /v1/store/products/:slug`             | Detalhe da bolsa (404 se não publicada)                                                                                                                                                                                   |
-| `GET /v1/store/collections`                | Coleções publicadas com contagem de bolsas visíveis                                                                                                                                                                       |
-| `GET /v1/store/collections/:slug`          | Detalhe da coleção                                                                                                                                                                                                        |
-| `GET /v1/store/collections/:slug/products` | Bolsas da coleção (mesmos filtros)                                                                                                                                                                                        |
+| Método e rota                              | Descrição                                                                                                                                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/store/products`                   | Bolsas publicadas. Query: `page`, `pageSize` (≤ 48), `q` (sem acentos/maiúsculas), `collection`, `color`, `minPriceCents`, `maxPriceCents`, `sort` (`featured`/`newest`/`price_asc`/`price_desc`/`name_asc`/`collection`), `availability` (`all`/`in_stock`), `featured` |
+| `GET /v1/store/products/:slug`             | Detalhe da bolsa (404 se não publicada)                                                                                                                                                                                                                                  |
+| `GET /v1/store/products/:slug/related`     | Até 4 bolsas que compartilham coleção publicada (vazio se não houver)                                                                                                                                                                                                    |
+| `GET /v1/store/facets`                     | Cores e faixa de preço das bolsas visíveis (`collection` opcional)                                                                                                                                                                                                       |
+| `GET /v1/store/collections`                | Coleções publicadas com contagem de bolsas visíveis                                                                                                                                                                                                                      |
+| `GET /v1/store/collections/:slug`          | Detalhe da coleção                                                                                                                                                                                                                                                       |
+| `GET /v1/store/collections/:slug/products` | Bolsas da coleção (mesmos filtros; ordem padrão = a do painel)                                                                                                                                                                                                           |
 
 Respostas: `{ data }` ou `{ data, pagination }`; erros: `{ error: { code, message, requestId } }`.
 
@@ -88,10 +90,13 @@ Guia: [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md). Segurança: `docs/SECURITY
 | `pnpm check:secrets` | Procura `.env` reais, chaves privadas e tokens no projeto |
 | `pnpm db:up/db:down` | Liga/desliga o PostgreSQL local                           |
 | `pnpm clean`         | Remove builds e o cliente Prisma gerado                   |
+| `pnpm e2e:seed`      | Vitrine de TESTE (só com a API no `donalinna_test`)       |
+| `pnpm e2e`           | Fluxo painel → vitrine no navegador (idem)                |
 
 ## Documentação
 
-Comece por [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md). Decisões estão em
+Comece por [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md). Vitrine:
+[`docs/STOREFRONT.md`](docs/STOREFRONT.md). Decisões estão em
 [`docs/DECISIONS.md`](docs/DECISIONS.md) e o plano de rodadas em
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
 

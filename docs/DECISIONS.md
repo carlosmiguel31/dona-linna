@@ -240,3 +240,31 @@ conexão abortada e impedem o Prisma de registrar o erro. Defesas extras: pré-v
 aborta antes de qualquer alteração (variações repetidas, chaves de foto inválidas) e comandos
 idempotentes para recuperar qualquer estado parcial reaplicando. Testes em
 `tests/integration/migration-01c.test.ts`; procedimento em docs/MIGRATION_01C.md.
+
+## D-036 — Busca sem acentos por normalização no SQL, sem migration · Aceita (Rodada 02)
+
+`translate(lower(...))` com o mapa de acentos do português, aplicado aos campos e ao termo
+(normalizado também em JS). Evita a extensão `unaccent` (migration) enquanto o catálogo é
+pequeno. Reavaliar `unaccent` + `pg_trgm` com índice se a busca ficar lenta.
+
+## D-037 — Filtros como formulário GET com navegação aprimorada · Aceita (Rodada 02)
+
+Funciona sem JavaScript e gera URLs compartilháveis; com JavaScript, URL limpa e navegação sem
+recarregar. Nenhum filtro é feito no navegador: a API filtra e pagina.
+
+## D-038 — Otimização de imagens pelo Next com prefixos explícitos · Aceita (Rodada 02)
+
+`next/image` só para URLs dos prefixos de `IMAGE_REMOTE_PREFIXES` (proteção contra SSRF); IP
+local só quando o prefixo configurado é local. Medido: imagens da home no celular de 473 KB
+para 28 KB.
+
+## D-039 — Política de indexação em três camadas · Aceita (Rodada 02)
+
+`robots.txt`, meta robots e `X-Robots-Tag` bloqueiam tudo até `SITE_INDEXING=true` com URL
+https definitiva. `robots.txt` passou a ser dinâmico (lê o ambiente em execução). Liberar a
+indexação exige autorização do proprietário.
+
+## D-040 — Pacote compartilhado com subcaminhos sem Zod para o navegador · Aceita (Rodada 02)
+
+`@dona-linna/shared/format`, `/limits` e `/catalog` não importam Zod. Componentes cliente da
+loja usam só esses subcaminhos; o índice completo continua para API e servidor.

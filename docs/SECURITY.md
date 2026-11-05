@@ -150,3 +150,14 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
   tags; rota desligada sem segredo.
 - Estoque: histórico imutável (trigger), atualizações atômicas, idempotência por chave única.
 - Erros do banco traduzidos para mensagens neutras (sem SQL/constraint/stack).
+
+## 9. Vitrine pública (Rodada 02)
+
+- Rotas `/v1/store/*` somente leitura (POST/PUT/PATCH/DELETE → 404), sem autenticação
+  desnecessária; nunca devolvem ids internos, quantidades de estoque, datas internas, status,
+  dados de administradores ou cores inativas (teste de integração dedicado).
+- Parâmetros com limites e lista fechada (400 para desconhecidos); busca com curingas literais;
+  normalização no SQL parametrizado (sem concatenação).
+- Otimizador de imagens restrito a prefixos explícitos (SSRF); IP local só em desenvolvimento.
+- Revalidação: segredo só no servidor, comparação em tempo constante, tags em lista fechada.
+- Indexação bloqueada por padrão em três camadas (docs/STOREFRONT.md).
