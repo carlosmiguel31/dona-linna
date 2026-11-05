@@ -14,6 +14,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/bolsas`, changeFrequency: 'daily', priority: 0.9 },
     { url: `${base}/colecoes`, changeFrequency: 'weekly', priority: 0.6 },
   ]
+  // Páginas institucionais: só as publicadas (aprovadas no painel).
+  const settings = await safe(() => api().getSettings())
+  if (settings.ok)
+    for (const page of settings.value.pages)
+      entries.push({ url: `${base}${page.path}`, changeFrequency: 'monthly', priority: 0.3 })
   const collections = await safe(() => api().listCollections())
   if (collections.ok) {
     for (const c of collections.value.filter((c) => c.productCount > 0)) {

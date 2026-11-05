@@ -5,7 +5,9 @@ import './globals.css'
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { Footer } from '@/components/layout/Footer'
+import { AnnouncementBar } from '@/components/layout/AnnouncementBar'
 import { Header } from '@/components/layout/Header'
+import { api, safe } from '@/lib/api'
 import { readSiteConfig } from '@/lib/site'
 
 const site = readSiteConfig()
@@ -26,15 +28,19 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Configurações públicas do painel (aviso e rodapé). API fora do ar: layout segue sem elas.
+  const settings = await safe(() => api().getSettings())
+  const s = settings.ok ? settings.value : null
   return (
     <html lang="pt-BR">
       <body className="flex min-h-dvh flex-col">
+        <AnnouncementBar text={s?.announcement ?? null} />
         <Header />
         <main id="conteudo" className="flex-1">
           {children}
         </main>
-        <Footer />
+        <Footer settings={s} />
       </body>
     </html>
   )

@@ -1,6 +1,12 @@
 import type {
+  BannerPlacement,
+  ContentPageKey,
   Paginated,
+  PublicBanner,
+  PublicCampaign,
   PublicCatalogFacets,
+  PublicContentPage,
+  PublicSettings,
   PublicCollection,
   PublicProductDetail,
   PublicProductSummary,
@@ -86,6 +92,35 @@ export function createApiClient(baseUrl = apiBaseUrl(), fetchImpl: FetchLike = f
         { allowNotFound: true },
       )
       return body?.data ?? null
+    },
+    async getBanners(placement: BannerPlacement): Promise<PublicBanner[]> {
+      return (await request<{ data: PublicBanner[] }>(`/v1/store/banners?placement=${placement}`))!
+        .data
+    },
+    async getSettings(): Promise<PublicSettings> {
+      return (await request<Single<PublicSettings>>('/v1/store/settings'))!.data
+    },
+    async getPage(key: ContentPageKey): Promise<PublicContentPage | null> {
+      const body = await request<Single<PublicContentPage>>(`/v1/store/pages/${key}`, {
+        allowNotFound: true,
+      })
+      return body?.data ?? null
+    },
+    async getCampaign(slug: string): Promise<PublicCampaign | null> {
+      const body = await request<Single<PublicCampaign>>(
+        `/v1/store/campaigns/${encodeURIComponent(slug)}`,
+        {
+          allowNotFound: true,
+        },
+      )
+      return body?.data ?? null
+    },
+    async getCampaignProducts(slug: string): Promise<PublicProductSummary[]> {
+      const body = await request<{ data: PublicProductSummary[] }>(
+        `/v1/store/campaigns/${encodeURIComponent(slug)}/products`,
+        { allowNotFound: true },
+      )
+      return body?.data ?? []
     },
     async getFacets(collection?: string): Promise<PublicCatalogFacets> {
       const qs = collection ? `?collection=${encodeURIComponent(collection)}` : ''

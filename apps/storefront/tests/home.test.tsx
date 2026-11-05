@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { summary } from './fixtures'
 
 /** Home com o cliente da API simulado (dados de TESTE). */
-const state = vi.hoisted(() => ({ down: false, empty: false }))
+const state = vi.hoisted(() => ({
+  down: false,
+  empty: false,
+  banners: [] as unknown[],
+  settings: null as unknown,
+}))
 const photo = (n: number) => ({
   url: `http://fotos.teste/${n}.webp`,
   storageKey: `products/${n}.webp`,
@@ -77,6 +82,13 @@ vi.mock('@/lib/api', () => {
                     },
                   ],
             ),
+      getBanners: (placement: string) =>
+        state.down
+          ? fail()
+          : Promise.resolve(
+              (state.banners as { placement: string }[]).filter((b) => b.placement === placement),
+            ),
+      getSettings: () => (state.down || !state.settings ? fail() : Promise.resolve(state.settings)),
       getFacets: () =>
         state.down
           ? fail()
@@ -102,6 +114,35 @@ const renderHome = async () => {
 beforeEach(() => {
   state.down = false
   state.empty = false
+  state.banners = []
+  state.settings = null
+})
+
+const banner = (over: Record<string, unknown> = {}) => ({
+  id: 'b1',
+  title: 'Coleção Teste',
+  subtitle: 'Subtítulo de teste',
+  ctaLabel: 'Ver coleção',
+  ctaHref: '/colecoes/verao-teste',
+  desktopImage: { url: 'http://fotos.teste/banner-d.webp' },
+  mobileImage: { url: 'http://fotos.teste/banner-m.webp' },
+  imageAlt: 'Bolsas sobre a mesa (teste)',
+  placement: 'home_hero',
+  ...over,
+})
+const settings = (over: Record<string, unknown> = {}) => ({
+  storeName: 'Dona Linna',
+  tagline: null,
+  about: null,
+  email: null,
+  whatsapp: null,
+  instagram: null,
+  address: null,
+  footerNote: null,
+  announcement: null,
+  showPurchaseInfo: true,
+  pages: [],
+  ...over,
 })
 
 describe('home', () => {
@@ -136,5 +177,50 @@ describe('home', () => {
     expect(screen.getByText(/Não foi possível carregar as bolsas agora/)).toBeInTheDocument()
     expect(screen.getByText(/Não foi possível carregar as coleções agora/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver bolsas' })).toHaveAttribute('href', '/bolsas')
+  })
+
+  it('banners publicados substituem o hero editorial, mantendo um h1 e as imagens desktop/celular', async () => {
+    state.banners = [
+      banner(),
+      banner({ id: 'b2', title: 'Segundo Teste', imageAlt: 'Segunda foto' }),
+    ]
+    await renderHome()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Dona Linna')
+    expect(screen.queryByRole('list', { name: 'Algumas bolsas da loja' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Coleção Teste' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver coleção' })).toHaveAttribute(
+      'href',
+      '/colecoes/verao-teste',
+    )
+    const img = screen.getByAltText('Bolsas sobre a mesa (teste)')
+    expect(
+      img.closest('picture')?.querySelector('source[media="(max-width: 640px)"]'),
+    ).not.toBeNull()
+    // Sem autoplay: controles explícitos.
+    expect(screen.getByRole('button', { name: /Próximo/ })).toBeInTheDocument()
+  })
+
+  it('sem banners: hero editorial continua (home nunca fica vazia)', async () => {
+    state.banners = []
+    await renderHome()
+    expect(screen.getByRole('heading', { level: 1, name: 'Dona Linna' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver bolsas' })).toBeInTheDocument()
+  })
+
+  it('banner secundário aparece em faixa própria', async () => {
+    state.banners = [
+      banner({ id: 's1', placement: 'home_secondary', title: 'Faixa Teste', imageAlt: 'Faixa' }),
+    ]
+    await renderHome()
+    expect(screen.getByRole('region', { name: 'Destaque' })).toHaveTextContent('Faixa Teste')
+    expect(screen.getByRole('heading', { level: 1, name: 'Dona Linna' })).toBeInTheDocument()
+  })
+
+  it('configurações: texto "Sobre" aprovado aparece e informações da compra podem ser ocultadas', async () => {
+    state.settings = settings({ about: 'Texto institucional de teste.', showPurchaseInfo: false })
+    await renderHome()
+    expect(screen.getByRole('heading', { name: 'A Dona Linna' })).toBeInTheDocument()
+    expect(screen.getByText('Texto institucional de teste.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /compra/i })).not.toBeInTheDocument()
   })
 })
