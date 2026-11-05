@@ -78,17 +78,19 @@ export function toProductDetail(p: ProductDetailRecord, url: AssetUrlBuilder): P
     priceCents: effectivePrice(p.priceCents, v),
     available: variantAvailable(v),
   }))
-  const generalImages = p.images.filter((i) => i.variantId === null)
+  // Fotos de cores inativas não aparecem (a cor não pode ser escolhida na loja).
+  const images = p.images.filter((i) => i.variant === null || i.variant.status === 'active')
 
   return {
-    ...summaryFields(p, url, generalImages[0] ?? p.images[0]),
+    ...summaryFields(p, url, images[0]),
     description: p.description,
+    shortDescription: p.shortDescription,
     material: p.material,
     referenceCode: p.referenceCode,
     seoTitle: p.seoTitle,
     seoDescription: p.seoDescription,
     publishedAt: p.publishedAt?.toISOString() ?? null,
-    images: p.images.map((i) => image(i, url)),
+    images: images.map((i) => ({ ...image(i, url), variantSku: i.variant?.sku ?? null })),
     variants,
     collections: p.collections.map((c) => c.collection),
   }

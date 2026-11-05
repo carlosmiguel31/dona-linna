@@ -1,6 +1,9 @@
 import {
+  LIMITS,
+  catalogFacetsQuerySchema,
   catalogQuerySchema,
   slugSchema,
+  type PublicCatalogFacets,
   type Paginated,
   type PublicCollection,
   type PublicProductDetail,
@@ -12,8 +15,10 @@ import { z } from 'zod'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import { notFound } from '../../lib/app-error.js'
 import {
+  findRelatedProductIds,
   findVisibleProductIds,
   listPublishedCollections,
+  loadFacets,
   loadProductDetail,
   loadProductSummaries,
 } from './queries.js'
@@ -44,16 +49,24 @@ export async function catalogRoutes(app: FastifyInstance, opts: CatalogRoutesOpt
   const { prisma } = opts
   const assetUrl = createAssetUrlBuilder(opts.assetsBaseUrl)
 
-  async function listProducts(rawQuery: unknown, fixedCollection?: string) {
-    const parsed = catalogQuerySchema.parse(rawQuery)
-    const query = fixedCollection ? { ...parsed, collection: fixedCollection } : parsed
-    const { ids, total } = await findVisibleProductIds(prisma, query)
+  /** Carrega os resumos mantendo a ordem dos ids. */
+  async function summaries(ids: string[]) {
     const records = ids.length > 0 ? await loadProductSummaries(prisma, ids) : []
     const byId = new Map(records.map((r) => [r.id, r]))
-    const data = ids.flatMap((id) => {
+    return ids.flatMap((id) => {
       const r = byId.get(id)
       return r ? [toProductSummary(r, assetUrl)] : []
     })
+  }
+
+  async function listProducts(rawQuery: unknown, fixedCollection?: string) {
+    const raw = { ...(rawQuery as Record<string, unknown>) }
+    // Página de coleção: por padrão, a ordem definida no painel.
+    if (fixedCollection && raw.sort === undefined) raw.sort = 'collection'
+    const parsed = catalogQuerySchema.parse(raw)
+    const query = fixedCollection ? { ...parsed, collection: fixedCollection } : parsed
+    const { ids, total } = await findVisibleProductIds(prisma, query)
+    const data = await summaries(ids)
     const body: Paginated<PublicProductSummary> = {
       data,
       pagination: {
@@ -78,6 +91,22 @@ export async function catalogRoutes(app: FastifyInstance, opts: CatalogRoutesOpt
     if (!record) throw notFound('Bolsa não encontrada')
     publicCache(reply)
     const body: Single<PublicProductDetail> = { data: toProductDetail(record, assetUrl) }
+    return body
+  })
+
+  /** Bolsas que compartilham coleção publicada (vazio quando não há relação). */
+  app.get('/v1/store/products/:slug/related', async (request, reply) => {
+    const { slug } = slugParams.parse(request.params)
+    const ids = await findRelatedProductIds(prisma, slug, LIMITS.relatedMax)
+    publicCache(reply)
+    return { data: await summaries(ids) }
+  })
+
+  /** Cores e faixa de preço para os filtros (bolsas visíveis; opcionalmente de uma coleção). */
+  app.get('/v1/store/facets', async (request, reply) => {
+    const { collection } = catalogFacetsQuerySchema.parse(request.query)
+    const body: { data: PublicCatalogFacets } = { data: await loadFacets(prisma, collection) }
+    publicCache(reply)
     return body
   })
 

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PRODUCT_STATUSES, SLUG_PATTERN } from './catalog.js'
+import { LIMITS } from './limits.js'
 
 /**
  * Schemas de validação do catálogo. Espelham as restrições do banco
@@ -7,14 +8,7 @@ import { PRODUCT_STATUSES, SLUG_PATTERN } from './catalog.js'
  * é a última linha de defesa.
  */
 
-export const LIMITS = {
-  priceCentsMax: 100_000_000, // R$ 1.000.000,00 — teto de sanidade contra erros de digitação
-  weightG: { min: 1, max: 30_000 },
-  dimensionMm: { min: 1, max: 1_000 },
-  pageSize: { default: 12, max: 48 },
-  pageMax: 1_000,
-  searchMaxLength: 80,
-} as const
+export { LIMITS } from './limits.js'
 
 export const slugSchema = z
   .string()
@@ -160,7 +154,15 @@ export type ReservationInput = z.infer<typeof reservationInputSchema>
 
 // --- Consulta pública do catálogo -------------------------------------------
 
-export const CATALOG_SORTS = ['featured', 'newest', 'price_asc', 'price_desc', 'name_asc'] as const
+/** "collection" = ordem definida no painel para a coleção (só faz sentido com uma coleção). */
+export const CATALOG_SORTS = [
+  'featured',
+  'newest',
+  'price_asc',
+  'price_desc',
+  'name_asc',
+  'collection',
+] as const
 export type CatalogSort = (typeof CATALOG_SORTS)[number]
 
 const optionalInt = (schema: z.ZodNumber) =>
@@ -185,6 +187,13 @@ export const catalogQuerySchema = z
       .optional()
       .transform((v) => (v ? v : undefined)),
     collection: slugSchema.optional(),
+    /** Nome da cor (sem diferenciar maiúsculas e acentos). */
+    color: z
+      .string()
+      .trim()
+      .max(LIMITS.colorMaxLength, 'Cor inválida')
+      .optional()
+      .transform((v) => (v ? v : undefined)),
     minPriceCents: optionalInt(z.number().int().min(0).max(LIMITS.priceCentsMax)),
     maxPriceCents: optionalInt(z.number().int().min(0).max(LIMITS.priceCentsMax)),
     sort: z.enum(CATALOG_SORTS).default('featured'),
@@ -204,3 +213,18 @@ export const catalogQuerySchema = z
   )
 
 export type CatalogQuery = z.infer<typeof catalogQuerySchema>
+
+/** Facetas do catálogo (cores e faixa de preço das bolsas visíveis). */
+export const catalogFacetsQuerySchema = z.object({ collection: slugSchema.optional() }).strict()
+
+/**
+ * Normalização para busca: minúsculas e sem acentos ("Média" → "media").
+ * A mesma regra é aplicada no SQL (ver apps/api/src/modules/catalog/queries.ts).
+ */
+export function normalizeSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}

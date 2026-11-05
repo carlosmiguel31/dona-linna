@@ -48,6 +48,7 @@ const products = [
 const detail: PublicProductDetail = {
   ...demo(1),
   description: 'Texto de exemplo para visualizar a página de produto. Não descreve uma bolsa real.',
+  shortDescription: null,
   material: '[exemplo]',
   referenceCode: 'EXEMPLO-01',
   seoTitle: null,

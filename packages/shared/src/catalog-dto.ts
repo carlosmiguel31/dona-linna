@@ -19,6 +19,8 @@ export type PublicImage = {
   alt: string
   width: number | null
   height: number | null
+  /** SKU da cor a que a foto pertence (null = foto geral da bolsa). */
+  variantSku?: string | null
 }
 
 export type PublicColor = { name: string; hex: string | null }
@@ -52,6 +54,7 @@ export type PublicCollectionRef = { slug: string; name: string }
 
 export type PublicProductDetail = PublicProductSummary & {
   description: string
+  shortDescription: string | null
   material: string | null
   referenceCode: string | null
   seoTitle: string | null
@@ -72,4 +75,12 @@ export type PublicCollection = {
   productCount: number
   /** Imagem de capa (opcional). */
   cover: PublicImage | null
+}
+
+export type PublicCatalogFacets = {
+  /** Cores das bolsas visíveis, com a quantidade de bolsas em cada uma. */
+  colors: { name: string; hex: string | null; count: number }[]
+  /** Faixa de preço exibido ("a partir de"); null sem bolsas. */
+  price: { minCents: number; maxCents: number } | null
+  total: number
 }

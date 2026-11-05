@@ -17,6 +17,7 @@ export const summary = (patch: Partial<PublicProductSummary> = {}): PublicProduc
 export const detail = (patch: Partial<PublicProductDetail> = {}): PublicProductDetail => ({
   ...summary(),
   description: 'Descrição de teste',
+  shortDescription: null,
   material: null,
   referenceCode: null,
   seoTitle: null,
