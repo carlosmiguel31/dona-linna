@@ -2,6 +2,7 @@ import { ERROR_CODES, type ApiErrorBody } from '@dona-linna/shared'
 import type { FastifyError, FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
 import { AppError } from '../lib/app-error.js'
+import { mapPrismaError } from '../lib/prisma-errors.js'
 
 /**
  * Tratamento de erros consistente: toda falha sai no formato ApiErrorBody,
@@ -19,7 +20,8 @@ export function registerErrorHandling(app: FastifyInstance): void {
     return reply.status(404).send(body)
   })
 
-  app.setErrorHandler((error: FastifyError | AppError | ZodError, request, reply) => {
+  app.setErrorHandler((rawError: FastifyError | AppError | ZodError, request, reply) => {
+    const error = (mapPrismaError(rawError) ?? rawError) as FastifyError | AppError | ZodError
     if (error instanceof ZodError) {
       const body: ApiErrorBody = {
         error: {

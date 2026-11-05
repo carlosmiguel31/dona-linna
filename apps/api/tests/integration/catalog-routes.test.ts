@@ -41,7 +41,7 @@ beforeAll(async () => {
   await prisma.productImage.create({
     data: {
       productId: gisa.id,
-      storageKey: 'products/gisa/01.webp',
+      storageKey: 'products/00000000-0000-4000-8000-000000000001.webp',
       alt: 'Bolsa Gisa preta, vista frontal',
       isPrimary: true,
       width: 900,
@@ -132,7 +132,11 @@ describe('GET /v1/store/products', () => {
         { name: 'Nude', hex: null },
       ],
     })
-    expect(gisa.primaryImage).toMatchObject({ url: null, alt: 'Bolsa Gisa preta, vista frontal' })
+    // Armazenamento local sem ASSETS_PUBLIC_BASE_URL: a própria API serve /media.
+    expect(gisa.primaryImage).toMatchObject({
+      url: 'http://127.0.0.1:3333/media/products/00000000-0000-4000-8000-000000000001.webp',
+      alt: 'Bolsa Gisa preta, vista frontal',
+    })
     const esther = body.data.find((p: { slug: string }) => p.slug === 'bag-esther-teste')
     expect(esther.available).toBe(false)
   })
@@ -281,6 +285,7 @@ describe('coleções', () => {
         seoTitle: null,
         seoDescription: null,
         productCount: 1,
+        cover: null,
       },
     ])
   })
@@ -329,7 +334,9 @@ describe('URLs de imagem', () => {
     const { data } = (
       await other.inject({ method: 'GET', url: '/v1/store/products/bolsa-gisa-teste' })
     ).json()
-    expect(data.primaryImage.url).toBe('https://cdn.exemplo/products/gisa/01.webp')
+    expect(data.primaryImage.url).toBe(
+      'https://cdn.exemplo/products/00000000-0000-4000-8000-000000000001.webp',
+    )
     await other.close()
   })
 })

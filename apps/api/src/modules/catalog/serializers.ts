@@ -96,8 +96,20 @@ export function toProductDetail(p: ProductDetailRecord, url: AssetUrlBuilder): P
 
 export function toCollection(
   c: Awaited<ReturnType<typeof listPublishedCollections>>[number],
+  url: AssetUrlBuilder,
 ): PublicCollection {
   return {
+    cover: c.cover_image_key
+      ? image(
+          {
+            storageKey: c.cover_image_key,
+            alt: c.cover_image_alt ?? '',
+            width: null,
+            height: null,
+          },
+          url,
+        )
+      : null,
     slug: c.slug,
     name: c.name,
     description: c.description,

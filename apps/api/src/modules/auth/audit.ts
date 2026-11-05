@@ -1,18 +1,8 @@
 import type { FastifyRequest } from 'fastify'
-import type { PrismaClient } from '../../generated/prisma/client.js'
+import type { AdminAuditEvent, PrismaClient } from '../../generated/prisma/client.js'
 
-export type AuditEvent =
-  | 'login_succeeded'
-  | 'login_failed'
-  | 'login_locked'
-  | 'logout'
-  | 'session_revoked'
-  | 'sessions_revoked'
-  | 'access_denied'
-  | 'csrf_rejected'
-  | 'admin_created'
-  | 'admin_role_changed'
-  | 'admin_status_changed'
+/** Mesmo conjunto do enum do banco (fonte única: schema.prisma). */
+export type AuditEvent = AdminAuditEvent
 
 export type AuditEntry = {
   event: AuditEvent

@@ -67,6 +67,32 @@ const envSchema = z
           .url({ protocol: /^https?$/, error: 'ASSETS_PUBLIC_BASE_URL deve ser uma URL' })
           .optional(),
       ),
+    /**
+     * Armazenamento das fotos: "local" (pasta no disco, servida pela API em /media)
+     * ou "r2" (Cloudflare R2). Produção exige "r2".
+     */
+    STORAGE_DRIVER: z.enum(['local', 'r2']).default('local'),
+    LOCAL_STORAGE_DIR: z.string().trim().min(1).default('.storage'),
+    R2_ACCOUNT_ID: z.string().trim().optional(),
+    R2_ACCESS_KEY_ID: z.string().trim().optional(),
+    R2_SECRET_ACCESS_KEY: z.string().trim().optional(),
+    R2_BUCKET: z.string().trim().optional(),
+    /**
+     * Revalidação da vitrine após alterações no painel (opcional em desenvolvimento).
+     * Ex.: http://127.0.0.1:3000/api/revalidate — o mesmo segredo vai no storefront.
+     */
+    STOREFRONT_REVALIDATE_URL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v ? v : undefined))
+      .pipe(z.url({ protocol: /^https?$/ }).optional()),
+    REVALIDATE_SECRET: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v ? v : undefined))
+      .pipe(z.string().min(32, 'REVALIDATE_SECRET deve ter ao menos 32 caracteres').optional()),
     /** Atrás de proxy reverso (Cloudflare, Nginx) precisa ser true para obter o IP real. */
     TRUST_PROXY: z
       .enum(['true', 'false'])
@@ -82,6 +108,35 @@ const envSchema = z
         }
       }
     }
+    if (env.STORAGE_DRIVER === 'r2') {
+      for (const key of [
+        'R2_ACCOUNT_ID',
+        'R2_ACCESS_KEY_ID',
+        'R2_SECRET_ACCESS_KEY',
+        'R2_BUCKET',
+      ] as const) {
+        if (!env[key])
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'obrigatória com STORAGE_DRIVER=r2',
+          })
+      }
+      if (!env.ASSETS_PUBLIC_BASE_URL) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ASSETS_PUBLIC_BASE_URL'],
+          message: 'obrigatória com STORAGE_DRIVER=r2 (domínio público do bucket)',
+        })
+      }
+    }
+    if (Boolean(env.STOREFRONT_REVALIDATE_URL) !== Boolean(env.REVALIDATE_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REVALIDATE_SECRET'],
+        message: 'defina STOREFRONT_REVALIDATE_URL e REVALIDATE_SECRET juntos',
+      })
+    }
     if (env.ADMIN_SESSION_IDLE_MINUTES > env.ADMIN_SESSION_ABSOLUTE_HOURS * 60) {
       ctx.addIssue({
         code: 'custom',
@@ -90,6 +145,13 @@ const envSchema = z
       })
     }
     if (env.NODE_ENV === 'production') {
+      if (env.STORAGE_DRIVER !== 'r2') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['STORAGE_DRIVER'],
+          message: 'produção exige STORAGE_DRIVER=r2',
+        })
+      }
       if (env.ADMIN_ORIGINS.some((o) => !o.startsWith('https://'))) {
         ctx.addIssue({
           code: 'custom',

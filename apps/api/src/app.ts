@@ -11,6 +11,11 @@ import { buildLoggerOptions } from './lib/logger.js'
 import { registerErrorHandling } from './plugins/errors.js'
 import { adminRoutes } from './modules/auth/routes.js'
 import { catalogRoutes } from './modules/catalog/routes.js'
+import { createAssetUrlBuilder } from './modules/catalog/serializers.js'
+import { assetsBaseUrlFor, createStorage } from './modules/media/factory.js'
+import { localMediaRoutes } from './modules/media/service.js'
+import type { StorageDriver } from './modules/media/storage.js'
+import { createStorefrontNotifier } from './lib/revalidate.js'
 import { healthRoutes } from './routes/health.js'
 
 export type AppDeps = {
@@ -18,13 +23,22 @@ export type AppDeps = {
   db: Database
   /** Somente testes: recebe os logs JSON (com a mesma redação de produção). */
   logStream?: { write(line: string): void }
+  /** Somente testes: substitui o armazenamento de imagens e o fetch do aviso ao storefront. */
+  storage?: StorageDriver
+  fetchImpl?: typeof fetch
 }
 
-export async function buildApp({ env, db, logStream }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({
+  env,
+  db,
+  logStream,
+  storage: storageOverride,
+  fetchImpl,
+}: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: buildLoggerOptions(env, logStream),
     trustProxy: env.TRUST_PROXY,
-    bodyLimit: 1_048_576, // 1 MiB; uploads de imagem irão direto ao storage (URL assinada)
+    bodyLimit: 1_048_576, // 1 MiB para JSON; uploads multipart têm limite próprio (10 MB) nas rotas admin
     genReqId: (req) => {
       const incoming = req.headers['x-request-id']
       return typeof incoming === 'string' && /^[\w-]{8,64}$/.test(incoming)
@@ -43,8 +57,9 @@ export async function buildApp({ env, db, logStream }: AppDeps): Promise<Fastify
   await app.register(cors, {
     origin: corsOrigins.length > 0 ? corsOrigins : false,
     credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['content-type', 'x-csrf-token', 'x-request-id'],
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['content-type', 'x-csrf-token', 'x-request-id', 'idempotency-key'],
+    exposedHeaders: ['x-request-id', 'idempotent-replayed'],
   })
   await app.register(cookie)
   await app.register(rateLimit, {
@@ -57,14 +72,21 @@ export async function buildApp({ env, db, logStream }: AppDeps): Promise<Fastify
   app.get('/', async () => ({
     name: `${BRAND.name} API`,
     catalogScope: CATALOG_SCOPE,
-    round: '01b-admin-auth',
+    round: '01c-catalog-admin',
   }))
 
+  const storage = storageOverride ?? createStorage(env)
+  const assetsBaseUrl = assetsBaseUrlFor(env)
+  const notify = createStorefrontNotifier(
+    env.STOREFRONT_REVALIDATE_URL,
+    env.REVALIDATE_SECRET,
+    app.log,
+    fetchImpl,
+  )
+
   await app.register(healthRoutes, { db })
-  await app.register(catalogRoutes, {
-    prisma: db.prisma,
-    assetsBaseUrl: env.ASSETS_PUBLIC_BASE_URL,
-  })
+  if (storage.kind === 'local') await app.register(localMediaRoutes, { storage })
+  await app.register(catalogRoutes, { prisma: db.prisma, assetsBaseUrl })
   // Plugin encapsulado: hooks de no-store e verificação de origem valem só para /v1/admin/*.
   await app.register(adminRoutes, {
     prisma: db.prisma,
@@ -76,6 +98,7 @@ export async function buildApp({ env, db, logStream }: AppDeps): Promise<Fastify
     },
     secureCookies: env.NODE_ENV === 'production',
     loginRateLimitPerMinute: env.ADMIN_LOGIN_RATE_LIMIT_PER_MINUTE,
+    catalog: { storage, assetUrl: createAssetUrlBuilder(assetsBaseUrl), notify },
   })
 
   app.addHook('onClose', async () => {

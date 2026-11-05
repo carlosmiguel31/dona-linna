@@ -5,9 +5,15 @@ import {
   type AdminSessionInfo,
   type AdminSessionSummary,
 } from '@dona-linna/shared'
+import multipart from '@fastify/multipart'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { AppError } from '../../lib/app-error.js'
+import { adminCollectionRoutes } from '../admin-catalog/collections.js'
+import type { AdminCatalogDeps } from '../admin-catalog/context.js'
+import { adminInventoryRoutes } from '../admin-catalog/inventory.js'
+import { adminProductRoutes } from '../admin-catalog/products.js'
+import { IMAGE_LIMITS } from '../media/images.js'
 import { listAdmins, updateAdmin } from './admins.js'
 import { audit, requestContext } from './audit.js'
 import {
@@ -46,17 +52,36 @@ const tooManyAttempts = () =>
 
 const idParams = z.object({ id: z.uuid() }).strict()
 
+export type AdminRoutesConfig = AuthConfig & {
+  catalog: Omit<AdminCatalogDeps, keyof AuthConfig>
+}
+
 /**
- * Rotas administrativas. Não há cadastro público de administradores, nem rotas
- * de escrita de catálogo/estoque nesta rodada.
+ * Rotas administrativas (plugin encapsulado). Não há cadastro público de
+ * administradores. Catálogo, imagens e estoque: Rodada 01.C.
  */
-export async function adminRoutes(app: FastifyInstance, cfg: AuthConfig) {
+export async function adminRoutes(app: FastifyInstance, cfg: AdminRoutesConfig) {
   const { prisma } = cfg
   const name = cookieName(cfg.secureCookies)
   const session = requireSession(cfg)
   const can = (p: Parameters<typeof requirePermission>[1]) => requirePermission(cfg, p)
 
   registerAdminGuards(app, cfg)
+  // Multipart só dentro do plugin admin: 1 arquivo, poucos campos, 10 MB.
+  await app.register(multipart, {
+    limits: {
+      fileSize: IMAGE_LIMITS.maxBytes,
+      files: 1,
+      fields: 5,
+      fieldSize: 1000,
+      parts: 10,
+      headerPairs: 100,
+    },
+  })
+  const catalogDeps: AdminCatalogDeps = { ...cfg, ...cfg.catalog }
+  await adminProductRoutes(app, catalogDeps)
+  await adminCollectionRoutes(app, catalogDeps)
+  await adminInventoryRoutes(app, catalogDeps)
 
   function sessionInfo(s: ValidSession, token: string): AdminSessionInfo {
     return {

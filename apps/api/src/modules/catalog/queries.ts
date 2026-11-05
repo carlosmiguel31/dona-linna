@@ -133,10 +133,13 @@ export async function listPublishedCollections(prisma: PrismaClient, slug?: stri
       description: string | null
       seo_title: string | null
       seo_description: string | null
+      cover_image_key: string | null
+      cover_image_alt: string | null
       product_count: bigint
     }[]
   >`
     SELECT c.slug, c.name, c.description, c.seo_title, c.seo_description,
+      c.cover_image_key, c.cover_image_alt,
       (
         SELECT COUNT(DISTINCT p.id)
         FROM collection_products cp

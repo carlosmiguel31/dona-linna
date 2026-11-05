@@ -39,3 +39,6 @@ desktop.ini
 npm-debug.log*
 pnpm-debug.log*
 next-env.d.ts
+
+# Fotos do armazenamento local (desenvolvimento)
+.storage/

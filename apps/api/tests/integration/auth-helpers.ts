@@ -1,5 +1,5 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
-import { buildApp } from '../../src/app.js'
+import { buildApp, type AppDeps } from '../../src/app.js'
 import { loadEnv } from '../../src/config/env.js'
 import type { Database } from '../../src/lib/database.js'
 import { hashPassword } from '../../src/modules/auth/crypto.js'
@@ -34,11 +34,13 @@ export async function testApp(
   db: Database,
   extra: Record<string, string> = {},
   logStream?: { write(l: string): void },
+  overrides: Pick<AppDeps, 'storage' | 'fetchImpl'> = {},
 ) {
   return buildApp({
     env: testEnv(extra),
     db: { ...db, close: async () => {} },
     ...(logStream ? { logStream } : {}),
+    ...overrides,
   })
 }
 
@@ -111,14 +113,30 @@ export async function loginOk(
 export function authed(
   app: FastifyInstance,
   auth: Auth,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
-  opts: { payload?: unknown; origin?: string | null; csrf?: string | null } = {},
+  opts: {
+    payload?: unknown
+    origin?: string | null
+    csrf?: string | null
+    headers?: Record<string, string>
+    multipart?: Multipart
+  } = {},
 ) {
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...opts.headers }
   if (opts.origin !== null) headers.origin = opts.origin ?? ADMIN_ORIGIN
   const csrf = opts.csrf === undefined ? auth.csrf : opts.csrf
   if (csrf !== null && method !== 'GET') headers['x-csrf-token'] = csrf
+  if (opts.multipart) {
+    headers['content-type'] = `multipart/form-data; boundary=${opts.multipart.boundary}`
+    return app.inject({
+      method,
+      url,
+      headers,
+      cookies: { [COOKIE]: auth.cookie },
+      payload: opts.multipart.body,
+    })
+  }
   if (opts.payload !== undefined) headers['content-type'] = 'application/json'
   return app.inject({
     method,
@@ -127,4 +145,33 @@ export function authed(
     cookies: { [COOKIE]: auth.cookie },
     ...(opts.payload !== undefined ? { payload: opts.payload as object } : {}),
   })
+}
+
+export type Multipart = { boundary: string; body: Buffer }
+
+/** Monta um corpo multipart/form-data: campos de texto primeiro, depois o arquivo. */
+export function multipart(
+  fields: Record<string, string>,
+  file?: { filename: string; contentType: string; data: Buffer },
+): Multipart {
+  const boundary = `----dl${Math.random().toString(16).slice(2)}`
+  const parts: Buffer[] = []
+  for (const [name, value] of Object.entries(fields)) {
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+      ),
+    )
+  }
+  if (file) {
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename}"\r\nContent-Type: ${file.contentType}\r\n\r\n`,
+      ),
+      file.data,
+      Buffer.from('\r\n'),
+    )
+  }
+  parts.push(Buffer.from(`--${boundary}--\r\n`))
+  return { boundary, body: Buffer.concat(parts) }
 }

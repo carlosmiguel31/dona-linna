@@ -84,7 +84,7 @@ export async function catalogRoutes(app: FastifyInstance, opts: CatalogRoutesOpt
   app.get('/v1/store/collections', async (_request, reply) => {
     const rows = await listPublishedCollections(prisma)
     publicCache(reply)
-    const body: { data: PublicCollection[] } = { data: rows.map(toCollection) }
+    const body: { data: PublicCollection[] } = { data: rows.map((r) => toCollection(r, assetUrl)) }
     return body
   })
 
@@ -93,7 +93,7 @@ export async function catalogRoutes(app: FastifyInstance, opts: CatalogRoutesOpt
     const [row] = await listPublishedCollections(prisma, slug)
     if (!row) throw notFound('Coleção não encontrada')
     publicCache(reply)
-    const body: Single<PublicCollection> = { data: toCollection(row) }
+    const body: Single<PublicCollection> = { data: toCollection(row, assetUrl) }
     return body
   })
 

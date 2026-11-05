@@ -23,46 +23,64 @@ export const insufficientStock = (details?: unknown) =>
 
 export type MovementResult = { onHand: number; reserved: number; movementId: string }
 
+type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
+
+export type MovementOptions = {
+  /** Chave de idempotência (única no banco): a mesma chave nunca gera duas movimentações. */
+  idempotencyKey?: string
+  /** Executa dentro de uma transação já aberta (ex.: criação de variação com estoque inicial). */
+  tx?: Tx
+}
+
+async function applyMovement(
+  tx: Tx,
+  variantId: string,
+  m: InventoryMovementInput,
+  idempotencyKey?: string,
+): Promise<MovementResult> {
+  // Garante a linha de saldo (idempotente e segura sob concorrência).
+  await tx.$executeRaw`
+    INSERT INTO inventory (id, variant_id, on_hand, reserved, updated_at)
+    VALUES (gen_random_uuid(), ${variantId}::uuid, 0, 0, now())
+    ON CONFLICT (variant_id) DO NOTHING
+  `
+  // Atualização condicional: o novo saldo físico não pode ficar abaixo do reservado.
+  const updated = await tx.$queryRaw<{ on_hand: number; reserved: number }[]>`
+    UPDATE inventory
+    SET on_hand = on_hand + ${m.quantityDelta}, updated_at = now()
+    WHERE variant_id = ${variantId}::uuid AND on_hand + ${m.quantityDelta} >= reserved
+    RETURNING on_hand, reserved
+  `
+  const row = updated[0]
+  if (!row) throw insufficientStock({ variantId, quantityDelta: m.quantityDelta })
+
+  const movement = await tx.inventoryMovement.create({
+    data: {
+      variantId,
+      type: m.type,
+      quantityDelta: m.quantityDelta,
+      onHandAfter: row.on_hand,
+      reason: m.reason,
+      source: m.source,
+      actorId: m.actorId ?? null,
+      referenceType: m.referenceType ?? null,
+      referenceId: m.referenceId ?? null,
+      idempotencyKey: idempotencyKey ?? null,
+    },
+    select: { id: true },
+  })
+  return { onHand: row.on_hand, reserved: row.reserved, movementId: movement.id }
+}
+
 export async function recordMovement(
   prisma: PrismaClient,
   variantId: string,
   input: InventoryMovementInput,
+  opts: MovementOptions = {},
 ): Promise<MovementResult> {
   const m = inventoryMovementInputSchema.parse(input)
-
-  return prisma.$transaction(async (tx) => {
-    // Garante a linha de saldo (idempotente e segura sob concorrência).
-    await tx.$executeRaw`
-      INSERT INTO inventory (id, variant_id, on_hand, reserved, updated_at)
-      VALUES (gen_random_uuid(), ${variantId}::uuid, 0, 0, now())
-      ON CONFLICT (variant_id) DO NOTHING
-    `
-    // Atualização condicional: o novo saldo físico não pode ficar abaixo do reservado.
-    const updated = await tx.$queryRaw<{ on_hand: number; reserved: number }[]>`
-      UPDATE inventory
-      SET on_hand = on_hand + ${m.quantityDelta}, updated_at = now()
-      WHERE variant_id = ${variantId}::uuid AND on_hand + ${m.quantityDelta} >= reserved
-      RETURNING on_hand, reserved
-    `
-    const row = updated[0]
-    if (!row) throw insufficientStock({ variantId, quantityDelta: m.quantityDelta })
-
-    const movement = await tx.inventoryMovement.create({
-      data: {
-        variantId,
-        type: m.type,
-        quantityDelta: m.quantityDelta,
-        onHandAfter: row.on_hand,
-        reason: m.reason,
-        source: m.source,
-        actorId: m.actorId ?? null,
-        referenceType: m.referenceType ?? null,
-        referenceId: m.referenceId ?? null,
-      },
-      select: { id: true },
-    })
-    return { onHand: row.on_hand, reserved: row.reserved, movementId: movement.id }
-  })
+  if (opts.tx) return applyMovement(opts.tx, variantId, m, opts.idempotencyKey)
+  return prisma.$transaction((tx) => applyMovement(tx, variantId, m, opts.idempotencyKey))
 }
 
 export type ReservationResult = { id: string; expiresAt: Date }

@@ -171,18 +171,28 @@ describe('integridade referencial', () => {
     const vb = await createVariant(prisma, b.id)
     await expect(
       prisma.$executeRaw`INSERT INTO product_images (id, product_id, variant_id, storage_key, alt)
-        VALUES (gen_random_uuid(), ${a.id}::uuid, ${vb.id}::uuid, 'k', 'alt')`,
+        VALUES (gen_random_uuid(), ${a.id}::uuid, ${vb.id}::uuid, 'products/00000000-0000-4000-8000-00000000000c.webp', 'alt')`,
     ).rejects.toThrow(/foreign key|product_images_variant_id_product_id_fkey/)
   })
 
   it('permite no máximo uma imagem principal por produto', async () => {
     const p = await createProduct(prisma)
     await prisma.productImage.create({
-      data: { productId: p.id, storageKey: 'a.webp', alt: 'Foto A', isPrimary: true },
+      data: {
+        productId: p.id,
+        storageKey: 'products/00000000-0000-4000-8000-00000000000a.webp',
+        alt: 'Foto A',
+        isPrimary: true,
+      },
     })
     await expect(
       prisma.productImage.create({
-        data: { productId: p.id, storageKey: 'b.webp', alt: 'Foto B', isPrimary: true },
+        data: {
+          productId: p.id,
+          storageKey: 'products/00000000-0000-4000-8000-00000000000b.webp',
+          alt: 'Foto B',
+          isPrimary: true,
+        },
       }),
     ).rejects.toMatchObject({ code: 'P2002' })
   })
