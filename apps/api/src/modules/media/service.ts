@@ -2,13 +2,14 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import { STORAGE_KEY_PATTERN, type StorageDriver } from './storage.js'
 
-/** Quantos registros ainda usam o objeto (fotos de bolsas e capas de coleções). */
+/** Quantos registros ainda usam o objeto (fotos de bolsas, capas de coleções e banners). */
 export async function countReferences(prisma: PrismaClient, key: string): Promise<number> {
-  const [images, covers] = await Promise.all([
+  const [images, covers, banners] = await Promise.all([
     prisma.productImage.count({ where: { storageKey: key } }),
     prisma.collection.count({ where: { coverImageKey: key } }),
+    prisma.banner.count({ where: { OR: [{ desktopImageKey: key }, { mobileImageKey: key }] } }),
   ])
-  return images + covers
+  return images + covers + banners
 }
 
 /**

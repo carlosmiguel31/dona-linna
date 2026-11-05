@@ -12,6 +12,7 @@ type PrismaLikeError = {
 
 /** Campos únicos → mensagem amigável (sem nomes internos de tabela/constraint). */
 const UNIQUE_MESSAGES: [RegExp, string][] = [
+  [/coupons_code|\bcode\b/, 'Já existe um cupom com este código.'],
   [/slug/, 'Já existe um cadastro com este endereço (slug).'],
   [/sku/, 'Já existe uma variação com este SKU.'],
   [/reference_code|referenceCode/, 'Já existe uma bolsa com este código de referência.'],

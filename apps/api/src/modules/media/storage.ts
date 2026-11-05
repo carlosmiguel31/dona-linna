@@ -12,11 +12,11 @@ import { AwsClient } from 'aws4fetch'
  * do arquivo enviado → sem path traversal e sem sobrescrita acidental.
  */
 
-export const MEDIA_PREFIXES = ['products', 'collections'] as const
+export const MEDIA_PREFIXES = ['products', 'collections', 'banners'] as const
 export type MediaPrefix = (typeof MEDIA_PREFIXES)[number]
 
 export const STORAGE_KEY_PATTERN =
-  /^(products|collections)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/
+  /^(products|collections|banners)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/
 
 export function newStorageKey(prefix: MediaPrefix): string {
   return `${prefix}/${randomUUID()}.webp`

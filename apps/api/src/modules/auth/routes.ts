@@ -14,6 +14,9 @@ import type { AdminCatalogDeps } from '../admin-catalog/context.js'
 import { adminInventoryRoutes } from '../admin-catalog/inventory.js'
 import { adminProductRoutes } from '../admin-catalog/products.js'
 import { IMAGE_LIMITS } from '../media/images.js'
+import { adminBannerRoutes } from '../commercial/banners.js'
+import { adminCampaignRoutes, adminCouponRoutes } from '../commercial/campaigns-coupons.js'
+import { adminSettingsRoutes } from '../commercial/settings-pages.js'
 import { listAdmins, updateAdmin } from './admins.js'
 import { audit, requestContext } from './audit.js'
 import {
@@ -82,6 +85,11 @@ export async function adminRoutes(app: FastifyInstance, cfg: AdminRoutesConfig) 
   await adminProductRoutes(app, catalogDeps)
   await adminCollectionRoutes(app, catalogDeps)
   await adminInventoryRoutes(app, catalogDeps)
+  // Rodada 03 — administração comercial.
+  await adminBannerRoutes(app, catalogDeps)
+  await adminCampaignRoutes(app, catalogDeps)
+  await adminCouponRoutes(app, catalogDeps)
+  await adminSettingsRoutes(app, catalogDeps)
 
   function sessionInfo(s: ValidSession, token: string): AdminSessionInfo {
     return {

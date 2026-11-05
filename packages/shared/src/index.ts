@@ -12,3 +12,4 @@ export const BRAND = {
   locale: 'pt-BR',
   currency: 'BRL',
 } as const
+export * from './commercial.js'

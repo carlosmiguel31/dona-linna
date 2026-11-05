@@ -23,19 +23,38 @@ export const PERMISSIONS = [
   'customers:write',
   'payments:refund',
   'reports:read',
+  'marketing:read',
+  'marketing:write',
+  'settings:read',
   'settings:write',
   'admins:manage',
   'audit:read',
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
-const READ_ONLY: Permission[] = ['catalog:read', 'inventory:read', 'orders:read', 'reports:read']
+const READ_ONLY: Permission[] = [
+  'catalog:read',
+  'inventory:read',
+  'orders:read',
+  'reports:read',
+  'marketing:read',
+  'settings:read',
+]
 
 export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
   /** Responsável principal: tudo. */
   OWNER: PERMISSIONS,
   /** Operação do dia a dia; sem administradores, configurações, reembolsos, auditoria ou exclusão de clientes. */
-  MANAGER: [...READ_ONLY, 'catalog:write', 'inventory:write', 'orders:write', 'customers:read'],
+  /** Rodada 03: também banners, campanhas e cupons (marketing:write). Configurações e textos
+   *  institucionais (settings:write) ficam só com OWNER. */
+  MANAGER: [
+    ...READ_ONLY,
+    'catalog:write',
+    'inventory:write',
+    'orders:write',
+    'customers:read',
+    'marketing:write',
+  ],
   /** Somente leitura operacional; sem dados pessoais de clientes. */
   VIEWER: READ_ONLY,
 }

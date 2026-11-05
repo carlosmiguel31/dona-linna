@@ -98,6 +98,8 @@ model Product {
   variants    ProductVariant[]
   images      ProductImage[]
   collections CollectionProduct[]
+  campaigns   CampaignProduct[]
+  coupons     CouponProduct[]
 
   @@index([status, isFeatured])
   @@index([status, createdAt])
@@ -174,7 +176,9 @@ model Collection {
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  products CollectionProduct[]
+  products  CollectionProduct[]
+  campaigns CampaignCollection[]
+  coupons   CouponCollection[]
 
   @@index([status, position])
   @@map("collections")
@@ -301,6 +305,20 @@ enum AdminAuditEvent {
   collection_products_changed
   collections_reordered
   inventory_movement_recorded
+  banner_created
+  banner_updated
+  banner_status_changed
+  banner_image_changed
+  campaign_created
+  campaign_updated
+  campaign_status_changed
+  campaign_items_changed
+  coupon_created
+  coupon_updated
+  coupon_status_changed
+  settings_updated
+  content_page_updated
+  content_page_status_changed
 }
 
 enum AuditResult {
@@ -325,9 +343,10 @@ model AdminUser {
   createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions  AdminSession[]
-  auditLogs AdminAuditLog[]
-  movements InventoryMovement[]
+  sessions      AdminSession[]
+  auditLogs     AdminAuditLog[]
+  movements     InventoryMovement[]
+  pagesApproved ContentPage[]
 
   @@index([role, status])
   @@map("admin_users")
@@ -391,4 +410,234 @@ model AdminAuditLog {
   @@index([adminUserId, createdAt])
   @@index([event, createdAt])
   @@map("admin_audit_logs")
+}
+
+// =====================================================================
+// Rodada 03 — administração comercial (banners, campanhas, cupons,
+// configurações e conteúdo institucional). Nada aqui altera preço ou estoque.
+// =====================================================================
+
+enum BannerStatus {
+  draft
+  published
+  archived
+}
+
+/// Onde o banner aparece na loja.
+enum BannerPlacement {
+  home_hero
+  home_secondary
+}
+
+/// Banner comercial. Textos são conteúdo puro (nunca HTML). Imagens só por chave gerada
+/// pela API ("banners/<uuid>.webp"). Período em UTC; vigência = início <= agora < término.
+model Banner {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  internalName    String          @map("internal_name") @db.VarChar(120)
+  title           String?         @db.VarChar(120)
+  subtitle        String?         @db.VarChar(240)
+  ctaLabel        String?         @map("cta_label") @db.VarChar(40)
+  /// Caminho interno ("/bolsas?cor=Preto") ou URL https. Validado na API e no banco.
+  ctaHref         String?         @map("cta_href") @db.VarChar(500)
+  desktopImageKey String?         @map("desktop_image_key") @db.VarChar(255)
+  mobileImageKey  String?         @map("mobile_image_key") @db.VarChar(255)
+  imageAlt        String?         @map("image_alt") @db.VarChar(250)
+  placement       BannerPlacement @default(home_hero)
+  /// Maior aparece primeiro; empate: mais recente primeiro, depois id.
+  priority        Int             @default(0)
+  status          BannerStatus    @default(draft)
+  startsAt        DateTime?       @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime?       @map("ends_at") @db.Timestamptz(3)
+  publishedAt     DateTime?       @map("published_at") @db.Timestamptz(3)
+  campaignId      String?         @map("campaign_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([placement, status, priority])
+  @@index([campaignId])
+  @@map("banners")
+}
+
+enum CampaignStatus {
+  draft
+  active
+  inactive
+  archived
+}
+
+/// Campanha comercial (lançamento, novidades, sazonal, seleção). NÃO altera preços.
+model Campaign {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  slug        String         @unique @db.VarChar(120)
+  name        String         @db.VarChar(120)
+  /// Título e texto públicos (conteúdo puro).
+  title       String         @db.VarChar(120)
+  description String?        @db.Text
+  status      CampaignStatus @default(draft)
+  startsAt    DateTime?      @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime?      @map("ends_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  products    CampaignProduct[]
+  collections CampaignCollection[]
+  banners     Banner[]
+
+  @@index([status, startsAt, endsAt])
+  @@map("campaigns")
+}
+
+model CampaignProduct {
+  campaignId String   @map("campaign_id") @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  position   Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, productId])
+  @@index([productId])
+  @@map("campaign_products")
+}
+
+model CampaignCollection {
+  campaignId   String   @map("campaign_id") @db.Uuid
+  collectionId String   @map("collection_id") @db.Uuid
+  position     Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, collectionId])
+  @@index([collectionId])
+  @@map("campaign_collections")
+}
+
+enum CouponType {
+  percent
+  fixed
+}
+
+enum CouponStatus {
+  active
+  inactive
+  archived
+}
+
+/// Cupom. Ainda NÃO existe checkout: não há resgate, nem registro de uso. Os limites são
+/// regras cadastradas para o checkout futuro (validação transacional pendente).
+model Coupon {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  /// Maiúsculas, sem espaços (A-Z, 0-9, -, _), único.
+  code               String       @unique @db.VarChar(40)
+  description        String?      @db.VarChar(240)
+  type               CouponType
+  /// Percentual inteiro (1 a 90) quando type = percent.
+  percentOff         Int?         @map("percent_off")
+  /// Valor em centavos quando type = fixed.
+  amountOffCents     Int?         @map("amount_off_cents")
+  minOrderCents      Int?         @map("min_order_cents")
+  maxUses            Int?         @map("max_uses")
+  maxUsesPerCustomer Int?         @map("max_uses_per_customer")
+  combinable         Boolean      @default(false)
+  status             CouponStatus @default(inactive)
+  startsAt           DateTime?    @map("starts_at") @db.Timestamptz(3)
+  endsAt             DateTime?    @map("ends_at") @db.Timestamptz(3)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  products    CouponProduct[]
+  collections CouponCollection[]
+
+  @@index([status])
+  @@map("coupons")
+}
+
+model CouponProduct {
+  couponId  String   @map("coupon_id") @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  coupon  Coupon  @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([couponId, productId])
+  @@index([productId])
+  @@map("coupon_products")
+}
+
+model CouponCollection {
+  couponId     String   @map("coupon_id") @db.Uuid
+  collectionId String   @map("collection_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  coupon     Coupon     @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([couponId, collectionId])
+  @@index([collectionId])
+  @@map("coupon_collections")
+}
+
+/// Configurações comerciais: UMA linha (id = 1). Campos "public_*" vão para a loja;
+/// os demais são internos. Nunca guardar segredos/credenciais aqui.
+model StoreSettings {
+  id                        Int      @id @default(1)
+  publicStoreName           String   @default("Dona Linna") @map("public_store_name") @db.VarChar(80)
+  publicTagline             String?  @map("public_tagline") @db.VarChar(160)
+  publicAbout               String?  @map("public_about") @db.Text
+  publicEmail               String?  @map("public_email") @db.VarChar(254)
+  /// Somente dígitos com DDI (ex.: 5511999999999).
+  publicWhatsapp            String?  @map("public_whatsapp") @db.VarChar(15)
+  /// Usuário sem "@".
+  publicInstagram           String?  @map("public_instagram") @db.VarChar(30)
+  publicAddress             String?  @map("public_address") @db.VarChar(300)
+  publicFooterNote          String?  @map("public_footer_note") @db.VarChar(300)
+  publicAnnouncement        String?  @map("public_announcement") @db.VarChar(160)
+  announcementActive        Boolean  @default(false) @map("announcement_active")
+  showPurchaseInfo          Boolean  @default(true) @map("show_purchase_info")
+  /// Interno: contato da operação para avisos (não exibido na loja).
+  internalNotificationEmail String?  @map("internal_notification_email") @db.VarChar(254)
+  internalNotes             String?  @map("internal_notes") @db.Text
+  updatedAt                 DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("store_settings")
+}
+
+enum ContentPageKey {
+  sobre
+  contato
+  privacidade
+  trocas_devolucoes
+  entrega
+  termos
+}
+
+enum ContentPageStatus {
+  draft
+  published
+}
+
+/// Conteúdo institucional. Texto puro com marcação mínima (## título, - lista);
+/// renderizado como elementos React (sem HTML do usuário). Publicar exige aprovação declarada.
+model ContentPage {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  key          ContentPageKey    @unique
+  title        String            @db.VarChar(120)
+  body         String            @default("") @db.Text
+  status       ContentPageStatus @default(draft)
+  publishedAt  DateTime?         @map("published_at") @db.Timestamptz(3)
+  /// Quem declarou a aprovação da responsável pela loja na publicação.
+  approvedById String?           @map("approved_by_id") @db.Uuid
+  approvedAt   DateTime?         @map("approved_at") @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  approvedBy AdminUser? @relation(fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@map("content_pages")
 }

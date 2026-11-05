@@ -21,6 +21,14 @@
       "types": "./dist/catalog.d.ts",
       "default": "./dist/catalog.js"
     },
+    "./commercial": {
+      "types": "./dist/commercial.d.ts",
+      "default": "./dist/commercial.js"
+    },
+    "./links": {
+      "types": "./dist/links.d.ts",
+      "default": "./dist/links.js"
+    },
     "./theme.css": {
       "style": "./styles/theme.css",
       "default": "./styles/theme.css"

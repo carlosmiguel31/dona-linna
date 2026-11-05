@@ -11,6 +11,7 @@ import { buildLoggerOptions } from './lib/logger.js'
 import { registerErrorHandling } from './plugins/errors.js'
 import { adminRoutes } from './modules/auth/routes.js'
 import { catalogRoutes } from './modules/catalog/routes.js'
+import { commercialPublicRoutes } from './modules/commercial/public.js'
 import { createAssetUrlBuilder } from './modules/catalog/serializers.js'
 import { assetsBaseUrlFor, createStorage } from './modules/media/factory.js'
 import { localMediaRoutes } from './modules/media/service.js'
@@ -72,7 +73,7 @@ export async function buildApp({
   app.get('/', async () => ({
     name: `${BRAND.name} API`,
     catalogScope: CATALOG_SCOPE,
-    round: '01c-catalog-admin',
+    round: '03-commercial-admin',
   }))
 
   const storage = storageOverride ?? createStorage(env)
@@ -87,6 +88,7 @@ export async function buildApp({
   await app.register(healthRoutes, { db })
   if (storage.kind === 'local') await app.register(localMediaRoutes, { storage })
   await app.register(catalogRoutes, { prisma: db.prisma, assetsBaseUrl })
+  await app.register(commercialPublicRoutes, { prisma: db.prisma, assetsBaseUrl })
   // Plugin encapsulado: hooks de no-store e verificação de origem valem só para /v1/admin/*.
   await app.register(adminRoutes, {
     prisma: db.prisma,

@@ -64,7 +64,10 @@ export type ProcessedImage = {
 export async function processUploadedImage(
   filename: string,
   input: Buffer,
+  /** Maior lado da saída. Banners de desktop usam 2400 (largura total em telas densas). */
+  opts: { outputMaxSide?: number } = {},
 ): Promise<ProcessedImage> {
+  const outputMaxSide = opts.outputMaxSide ?? IMAGE_LIMITS.outputMaxSide
   const ext = filename.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? ''
   const expected = EXTENSIONS[ext]
   if (!expected) throw invalid('Formato não permitido. Envie JPG, PNG, WebP ou AVIF.')
@@ -105,8 +108,8 @@ export async function processUploadedImage(
     })
       .rotate() // aplica a orientação EXIF antes de descartar os metadados
       .resize({
-        width: IMAGE_LIMITS.outputMaxSide,
-        height: IMAGE_LIMITS.outputMaxSide,
+        width: outputMaxSide,
+        height: outputMaxSide,
         fit: 'inside',
         withoutEnlargement: true,
       })
