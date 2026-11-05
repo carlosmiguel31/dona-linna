@@ -32,9 +32,16 @@ export const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Vendas',
     items: [
-      { id: 'pedidos', label: 'Pedidos', permission: 'orders:read', round: '03' },
+      { id: 'pedidos', label: 'Pedidos', permission: 'orders:read', round: 'futura' },
       { id: 'clientes', label: 'Clientes', permission: 'customers:read', round: '07' },
-      { id: 'cupons', label: 'Cupons', permission: 'catalog:write', round: '07' },
+    ],
+  },
+  {
+    section: 'Marketing',
+    items: [
+      { id: 'banners', label: 'Banners', permission: 'marketing:read' },
+      { id: 'campanhas', label: 'Campanhas', permission: 'marketing:read' },
+      { id: 'cupons', label: 'Cupons', permission: 'marketing:read' },
     ],
   },
   {
@@ -42,8 +49,8 @@ export const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { id: 'administradores', label: 'Administradores', permission: 'admins:manage' },
       { id: 'frete', label: 'Frete', permission: 'settings:write', round: '04' },
-      { id: 'banners', label: 'Banners', permission: 'catalog:write', round: '07' },
-      { id: 'configuracoes', label: 'Configurações', permission: 'settings:write', round: '07' },
+      { id: 'configuracoes', label: 'Configurações', permission: 'settings:read' },
+      { id: 'paginas', label: 'Páginas institucionais', permission: 'settings:read' },
       { id: 'auditoria', label: 'Auditoria', permission: 'audit:read', round: '07' },
     ],
   },

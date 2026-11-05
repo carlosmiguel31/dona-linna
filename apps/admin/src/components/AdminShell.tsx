@@ -68,7 +68,7 @@ export function AdminShell({
                         {item.label}
                         {disabled && (
                           <span className="text-[0.62rem] uppercase tracking-[0.1em] text-muted">
-                            R{item.round}
+                            {/^\d/.test(item.round!) ? `R${item.round}` : 'Em breve'}
                           </span>
                         )}
                       </button>

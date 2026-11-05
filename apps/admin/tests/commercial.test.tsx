@@ -1,0 +1,373 @@
+import { ROLE_PERMISSIONS, type AdminRole, type AdminSessionInfo } from '@dona-linna/shared'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../src/App'
+
+/** Administração comercial com fetch simulado (dados de TESTE). Regras reais: integração da API. */
+
+const CSRF = 'csrf-token-de-teste-em-memoria-0000000000000'
+const session = (role: AdminRole): AdminSessionInfo => ({
+  admin: {
+    id: 'a1',
+    name: 'Carla Teste',
+    email: 'carla@teste.local',
+    role,
+    permissions: [...ROLE_PERMISSIONS[role]],
+  },
+  session: {
+    id: 's1',
+    createdAt: '2026-11-05T10:00:00Z',
+    expiresAt: '2026-11-05T22:00:00Z',
+    idleExpiresAt: '2026-11-05T10:30:00Z',
+  },
+  csrfToken: CSRF,
+})
+
+const BANNER_ID = '00000000-0000-4000-8000-0000000000b1'
+const banner = (over: Record<string, unknown> = {}) => ({
+  id: BANNER_ID,
+  internalName: 'Home teste',
+  title: 'Título teste',
+  subtitle: null,
+  ctaLabel: null,
+  ctaHref: null,
+  desktopImage: null,
+  mobileImage: null,
+  imageAlt: null,
+  placement: 'home_hero',
+  priority: 0,
+  status: 'draft',
+  startsAt: null,
+  endsAt: null,
+  publishedAt: null,
+  live: false,
+  campaign: null,
+  createdAt: '2026-11-05T10:00:00Z',
+  updatedAt: '2026-11-05T10:00:00Z',
+  ...over,
+})
+const settings = {
+  publicStoreName: 'Dona Linna',
+  publicTagline: null,
+  publicAbout: null,
+  publicEmail: null,
+  publicWhatsapp: null,
+  publicInstagram: null,
+  publicAddress: null,
+  publicFooterNote: null,
+  publicAnnouncement: null,
+  announcementActive: false,
+  showPurchaseInfo: true,
+  internalVisible: true,
+  internalNotificationEmail: null,
+  internalNotes: null,
+  updatedAt: '2026-11-05T10:00:00Z',
+}
+const contentPage = (over: Record<string, unknown> = {}) => ({
+  key: 'entrega',
+  path: '/politica-de-entrega',
+  title: 'Política de entrega',
+  body: '',
+  status: 'draft',
+  publishedAt: null,
+  approvedAt: null,
+  approvedBy: null,
+  updatedAt: '2026-11-05T10:00:00Z',
+  ...over,
+})
+
+let role: AdminRole = 'OWNER'
+type Reply = { status: number; body?: unknown } | 'network'
+let routes: Record<string, (init: RequestInit, url: string) => Reply>
+let calls: { url: string; init: RequestInit }[]
+
+const json = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+
+function route(method: string, url: string) {
+  const path = url.replace(/^\/api/, '').split('?')[0]!
+  return routes[`${method} ${path}`]
+}
+
+beforeEach(() => {
+  role = 'OWNER'
+  window.location.hash = ''
+  calls = []
+  routes = {
+    'GET /v1/admin/auth/session': () => ({ status: 200, body: { data: session(role) } }),
+    'GET /v1/admin/catalog/summary': () => ({
+      status: 200,
+      body: {
+        data: {
+          products: { draft: 0, active: 0, inactive: 0 },
+          activeVariants: 0,
+          activeVariantsOutOfStock: 0,
+        },
+      },
+    }),
+    'GET /v1/admin/banners': () => ({ status: 200, body: { data: [banner()] } }),
+    [`GET /v1/admin/banners/${BANNER_ID}`]: () => ({ status: 200, body: { data: banner() } }),
+    'GET /v1/admin/campaigns': () => ({ status: 200, body: { data: [] } }),
+    'GET /v1/admin/coupons': () => ({ status: 200, body: { data: [] } }),
+    'GET /v1/admin/products': () => ({
+      status: 200,
+      body: { data: [], pagination: { page: 1, pageSize: 100, total: 0, totalPages: 0 } },
+    }),
+    'GET /v1/admin/collections': () => ({ status: 200, body: { data: [] } }),
+    'GET /v1/admin/settings': () => ({
+      status: 200,
+      body: {
+        data: role === 'OWNER' ? settings : { ...settings, internalVisible: false },
+      },
+    }),
+    'GET /v1/admin/pages': () => ({ status: 200, body: { data: [contentPage()] } }),
+    'GET /v1/admin/pages/entrega': () => ({ status: 200, body: { data: contentPage() } }),
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, init })
+      const r = route(init.method ?? 'GET', url)
+      const reply = r
+        ? r(init, url)
+        : { status: 404, body: { error: { code: 'NOT_FOUND', message: 'x' } } }
+      if (reply === 'network') throw new TypeError('Failed to fetch')
+      return json(reply.status, reply.body)
+    }),
+  )
+})
+afterEach(() => vi.unstubAllGlobals())
+
+const go = async (hash: string) => {
+  await act(async () => {
+    window.location.hash = hash
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  })
+}
+const headerOf = (c: { init: RequestInit }, name: string) =>
+  (c.init.headers as Record<string, string>)[name]
+
+const start = async (hash: string, as: AdminRole = 'OWNER') => {
+  role = as
+  render(<App showComponentGallery={false} />)
+  await screen.findByTestId('admin-name')
+  await go(hash)
+}
+const sent = (method: string, path: string) =>
+  calls.filter((c) => (c.init.method ?? 'GET') === method && c.url.includes(path))
+const bodyOf = (c: { init: RequestInit }) => JSON.parse(String(c.init.body))
+
+describe('navegação comercial por papel', () => {
+  it('VIEWER: banners, campanhas, cupons e configurações só leitura', async () => {
+    await start('/banners', 'VIEWER')
+    expect(await screen.findByRole('heading', { name: 'Banners' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Novo banner' })).not.toBeInTheDocument()
+    expect(screen.getByText('Somente leitura')).toBeInTheDocument()
+    await go('/cupons')
+    expect(await screen.findByRole('heading', { name: 'Cupons' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Novo cupom' })).not.toBeInTheDocument()
+    await go('/cupons/novo')
+    expect(await screen.findByRole('heading', { name: 'Acesso negado' })).toBeInTheDocument()
+    await go('/configuracoes')
+    expect(await screen.findByRole('heading', { name: 'Configurações' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Salvar configurações' })).not.toBeInTheDocument()
+    expect(screen.getByText(/visíveis apenas para a proprietária/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Observações internas')).not.toBeInTheDocument()
+  })
+
+  it('MANAGER: cria banners e cupons, mas não altera configurações nem páginas', async () => {
+    await start('/banners', 'MANAGER')
+    expect(await screen.findByRole('button', { name: 'Novo banner' })).toBeInTheDocument()
+    await go('/cupons')
+    expect(await screen.findByRole('button', { name: 'Novo cupom' })).toBeInTheDocument()
+    await go('/configuracoes')
+    await screen.findByRole('heading', { name: 'Configurações' })
+    expect(screen.queryByRole('button', { name: 'Salvar configurações' })).not.toBeInTheDocument()
+    await go('/paginas/entrega')
+    expect(await screen.findByText(/Somente a proprietária edita/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Publicar na loja' })).not.toBeInTheDocument()
+  })
+
+  it('itens de marketing aparecem no menu; pedidos seguem desabilitados', async () => {
+    await start('', 'OWNER')
+    const nav = screen.getByRole('navigation', { name: 'Administração' })
+    for (const name of [
+      'Banners',
+      'Campanhas',
+      'Cupons',
+      'Configurações',
+      'Páginas institucionais',
+    ])
+      expect(within(nav).getByRole('button', { name })).toBeEnabled()
+    expect(within(nav).getByRole('button', { name: /Pedidos/ })).toBeDisabled()
+  })
+})
+
+describe('banners', () => {
+  it('publicar exige imagem e texto alternativo', async () => {
+    await start(`/banners/${BANNER_ID}`)
+    expect(await screen.findByText(/Para publicar, falta: imagem principal/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Publicar na loja' })).toBeDisabled()
+  })
+
+  it('publica com confirmação e token CSRF; atualiza o status', async () => {
+    const ready = banner({
+      desktopImage: { url: 'http://fotos.teste/d.webp', storageKey: 'banners/x.webp' },
+      imageAlt: 'Foto',
+    })
+    routes[`GET /v1/admin/banners/${BANNER_ID}`] = () => ({ status: 200, body: { data: ready } })
+    routes[`POST /v1/admin/banners/${BANNER_ID}/publish`] = () => ({
+      status: 200,
+      body: { data: { ...ready, status: 'published', live: true } },
+    })
+    await start(`/banners/${BANNER_ID}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Publicar na loja' }))
+    const dialog = await screen.findByRole('dialog')
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Publicar' })))
+    await waitFor(() => expect(sent('POST', '/publish')).toHaveLength(1))
+    expect(headerOf(sent('POST', '/publish')[0]!, 'x-csrf-token')).toBe(CSRF)
+    expect(await screen.findByText('Na loja agora')).toBeInTheDocument()
+  })
+
+  it('destino perigoso é recusado no navegador (e a API recusa de novo)', async () => {
+    await start(`/banners/${BANNER_ID}`)
+    fireEvent.change(await screen.findByLabelText('Texto do botão'), { target: { value: 'Ver' } })
+    fireEvent.change(screen.getByLabelText('Destino do botão'), {
+      target: { value: 'javascript:alert(1)' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+    expect(await screen.findByText(/Use um caminho da loja/)).toBeInTheDocument()
+    expect(sent('PATCH', '/banners/')).toHaveLength(0)
+  })
+
+  it('datas digitadas no horário de Brasília são enviadas em UTC', async () => {
+    routes[`PATCH /v1/admin/banners/${BANNER_ID}`] = (init) => ({
+      status: 200,
+      body: { data: banner({ ...JSON.parse(String(init.body)) }) },
+    })
+    await start(`/banners/${BANNER_ID}`)
+    fireEvent.change(await screen.findByLabelText('Início'), {
+      target: { value: '2026-12-01T09:00' },
+    })
+    fireEvent.change(screen.getByLabelText('Término'), { target: { value: '2026-12-31T23:59' } })
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' })),
+    )
+    await waitFor(() => expect(sent('PATCH', '/banners/')).toHaveLength(1))
+    expect(bodyOf(sent('PATCH', '/banners/')[0]!)).toMatchObject({
+      startsAt: '2026-12-01T12:00:00.000Z',
+      endsAt: '2027-01-01T02:59:00.000Z',
+    })
+  })
+
+  it('pré-visualização mostra o texto como texto (sem HTML)', async () => {
+    routes[`GET /v1/admin/banners/${BANNER_ID}`] = () => ({
+      status: 200,
+      body: { data: banner({ title: '<img src=x onerror=alert(1)>' }) },
+    })
+    await start(`/banners/${BANNER_ID}`)
+    expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
+    expect(document.querySelector('img[src="x"]')).toBeNull()
+  })
+})
+
+describe('cupons', () => {
+  it('aviso de "sem checkout" sempre visível; percentual acima do limite é recusado', async () => {
+    await start('/cupons/novo')
+    expect(await screen.findAllByText(/a loja ainda não tem checkout/)).not.toHaveLength(0)
+    fireEvent.change(screen.getByLabelText('Código *'), { target: { value: 'teste 10' } })
+    fireEvent.change(screen.getByLabelText('Percentual *'), { target: { value: '95' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Criar cupom (inativo)' }))
+    expect(await screen.findByText(/Percentual máximo: 90%/)).toBeInTheDocument()
+    expect(sent('POST', '/coupons')).toHaveLength(0)
+  })
+
+  it('valor fixo maior que a compra mínima é inconsistente', async () => {
+    await start('/cupons/novo')
+    fireEvent.change(await screen.findByLabelText('Código *'), { target: { value: 'FIXO' } })
+    fireEvent.change(screen.getByLabelText('Tipo *'), { target: { value: 'fixed' } })
+    fireEvent.change(screen.getByLabelText('Valor do desconto (R$) *'), {
+      target: { value: '50,00' },
+    })
+    fireEvent.change(screen.getByLabelText('Compra mínima (R$)'), { target: { value: '30,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Criar cupom (inativo)' }))
+    expect(await screen.findByText(/não pode ser maior que o valor mínimo/)).toBeInTheDocument()
+    expect(sent('POST', '/coupons')).toHaveLength(0)
+  })
+
+  it('cria com código normalizado e valores em centavos; nenhum desconto final vem do navegador', async () => {
+    routes['POST /v1/admin/coupons'] = () => ({ status: 201, body: { data: { id: 'c1' } } })
+    await start('/cupons/novo')
+    fireEvent.change(await screen.findByLabelText('Código *'), {
+      target: { value: ' bem vinda10 ' },
+    })
+    fireEvent.change(screen.getByLabelText('Percentual *'), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText('Compra mínima (R$)'), { target: { value: '199,90' } })
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Criar cupom (inativo)' })),
+    )
+    await waitFor(() => expect(sent('POST', '/coupons')).toHaveLength(1))
+    const body = bodyOf(sent('POST', '/coupons')[0]!)
+    expect(body).toMatchObject({
+      code: 'BEMVINDA10',
+      type: 'percent',
+      percentOff: 10,
+      minOrderCents: 19990,
+    })
+    expect(body).not.toHaveProperty('discountCents')
+    expect(body).not.toHaveProperty('status')
+  })
+})
+
+describe('configurações e páginas', () => {
+  it('OWNER salva só campos conhecidos (sem segredos), com CSRF', async () => {
+    routes['PUT /v1/admin/settings'] = (init) => ({
+      status: 200,
+      body: { data: { ...settings, ...JSON.parse(String(init.body)) } },
+    })
+    await start('/configuracoes')
+    fireEvent.change(await screen.findByLabelText('Instagram'), {
+      target: { value: '@donalinna.teste' },
+    })
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' })),
+    )
+    await waitFor(() => expect(sent('PUT', '/settings')).toHaveLength(1))
+    const call = sent('PUT', '/settings')[0]!
+    expect(headerOf(call, 'x-csrf-token')).toBe(CSRF)
+    const body = bodyOf(call)
+    expect(body.publicInstagram).toBe('donalinna.teste')
+    expect(Object.keys(body).some((k) => /token|secret|senha|password|key/i.test(k))).toBe(false)
+  })
+
+  it('publicar página exige confirmar a aprovação; pré-visualização não interpreta HTML', async () => {
+    const saved = contentPage({ body: '## Prazos\n<script>alert(1)</script>' })
+    routes['GET /v1/admin/pages/entrega'] = () => ({ status: 200, body: { data: saved } })
+    routes['POST /v1/admin/pages/entrega/publish'] = () => ({
+      status: 200,
+      body: {
+        data: {
+          ...saved,
+          status: 'published',
+          approvedAt: '2026-11-05T12:00:00Z',
+          approvedBy: { id: 'a1', name: 'Carla Teste' },
+        },
+      },
+    })
+    await start('/paginas/entrega')
+    expect(await screen.findByRole('heading', { level: 2, name: 'Prazos' })).toBeInTheDocument()
+    expect(document.querySelector('script')).toBeNull()
+    const publish = screen.getByRole('button', { name: 'Publicar na loja' })
+    expect(publish).toBeDisabled()
+    fireEvent.click(screen.getByLabelText(/Confirmo que este texto é o oficial/))
+    fireEvent.click(publish)
+    const dialog = await screen.findByRole('dialog')
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Publicar' })))
+    await waitFor(() => expect(sent('POST', '/publish')).toHaveLength(1))
+    expect(bodyOf(sent('POST', '/publish')[0]!)).toEqual({ approvalConfirmed: true })
+    expect(await screen.findByText('Publicada na loja.')).toBeInTheDocument()
+  })
+})

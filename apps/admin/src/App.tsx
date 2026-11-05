@@ -9,6 +9,11 @@ import { CollectionEditor, CollectionsPage } from './pages/catalog/CollectionsPa
 import { InventoryPage } from './pages/catalog/InventoryPage'
 import { ProductEditor } from './pages/catalog/ProductEditor'
 import { ProductsPage } from './pages/catalog/ProductsPage'
+import { BannerEditor, BannersPage } from './pages/commercial/BannersPage'
+import { CampaignEditor, CampaignsPage } from './pages/commercial/CampaignsPage'
+import { ContentPageEditor, ContentPagesPage } from './pages/commercial/ContentPagesPage'
+import { CouponEditor, CouponsPage } from './pages/commercial/CouponsPage'
+import { SettingsPage } from './pages/commercial/SettingsPage'
 import { AccessDenied, AdminsPage, HomePage, NotAvailable } from './pages/protected'
 import { Button } from './components/ui'
 
@@ -77,6 +82,8 @@ function Root({ showComponentGallery }: { showComponentGallery: boolean }) {
     if (item?.permission && !can(item.permission)) page = <AccessDenied onBack={home} />
     else if (sub === 'novo' && section === 'produtos' && !can('catalog:write'))
       page = <AccessDenied onBack={home} />
+    else if (sub === 'novo' && section === 'cupons' && !can('marketing:write'))
+      page = <AccessDenied onBack={home} />
     else if (section === 'administradores') page = <AdminsPage />
     else if (section === 'produtos' && sub)
       page = (
@@ -94,6 +101,35 @@ function Root({ showComponentGallery }: { showComponentGallery: boolean }) {
     else if (section === 'colecoes')
       page = <CollectionsPage onOpen={(id) => navigate(`colecoes/${id}`)} />
     else if (section === 'estoque') page = <InventoryPage query={query} onNavigate={navigate} />
+    else if (section === 'banners' && sub)
+      page = <BannerEditor key={sub} id={sub} onDone={() => navigate('banners')} />
+    else if (section === 'banners')
+      page = <BannersPage onOpen={(id) => navigate(`banners/${id}`)} />
+    else if (section === 'campanhas' && sub)
+      page = <CampaignEditor key={sub} id={sub} onDone={() => navigate('campanhas')} />
+    else if (section === 'campanhas')
+      page = <CampaignsPage onOpen={(id) => navigate(`campanhas/${id}`)} />
+    else if (section === 'cupons' && sub)
+      page = (
+        <CouponEditor
+          key={sub}
+          id={sub}
+          onDone={() => navigate('cupons')}
+          onCreated={(id) => navigate(`cupons/${id}`)}
+        />
+      )
+    else if (section === 'cupons')
+      page = (
+        <CouponsPage
+          onOpen={(id) => navigate(`cupons/${id}`)}
+          onCreate={() => navigate('cupons/novo')}
+        />
+      )
+    else if (section === 'configuracoes') page = <SettingsPage />
+    else if (section === 'paginas' && sub)
+      page = <ContentPageEditor key={sub} pageKey={sub} onDone={() => navigate('paginas')} />
+    else if (section === 'paginas')
+      page = <ContentPagesPage onOpen={(key) => navigate(`paginas/${key}`)} />
     else page = <NotAvailable onBack={home} />
   }
 
