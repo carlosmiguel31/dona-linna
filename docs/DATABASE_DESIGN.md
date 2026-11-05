@@ -6,6 +6,19 @@ PostgreSQL 17 + Prisma 7.
 `20261104193000_catalog_inventory` (ver §Implementado). As demais entidades continuam como
 proposta e entram nas rodadas indicadas no roadmap.
 
+## Implementado na Rodada 01.C — gestão do catálogo
+
+Migration `20261105120000_catalog_admin` (somente aditiva, sem perda de dados):
+
+- `products.short_description` (≤ 300, não vazia quando presente).
+- `product_images.mime_type`, `byte_size`; CHECK de formato da chave (`products/<uuid>.webp`,
+  `NOT VALID` para não reprocessar linhas antigas) e de metadados (só `image/webp`, tamanho > 0).
+- `collections.cover_image_key`, `cover_image_alt` (ambos ou nenhum); status `archived`.
+- `inventory_movements.idempotency_key` única (formato `[A-Za-z0-9_-]{16,80}`).
+- Índice único `product_variants (product_id, lower(color), lower(coalesce(model,'')))`.
+- Novos eventos de auditoria: `product_*`, `variant_*`, `image_*`, `collection_*`,
+  `collections_reordered`, `inventory_movement_recorded`.
+
 ## Implementado na Rodada 01.B — administração
 
 Migration `20261104210000_admin_auth` (incremental; não altera dados do catálogo).

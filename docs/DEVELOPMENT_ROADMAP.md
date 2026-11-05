@@ -41,10 +41,15 @@ Critérios de aceite:
 - [x] Testes de integração com PostgreSQL real e verificação em navegador
 - [ ] 2FA TOTP para OWNER (D-029)
 
-## Rodada 01.C — Cadastro de bolsas no admin
+## Rodada 01.C — Cadastro de bolsas no admin (entregue, aguardando homologação)
 
-- CRUD de bolsas, variações, coleções, estoque (movimentações) e upload de fotos para R2,
-  com as permissões e a auditoria da 01.B.
+- [x] Bolsas: lista com busca/filtros/paginação, cadastro, edição, publicar/retirar/desativar
+- [x] Cores (variações) com SKU, preço próprio, peso e medidas da embalagem
+- [x] Coleções: cadastro, publicação, ordem, bolsas e capa
+- [x] Fotos: envio múltiplo com pré-visualização, texto alternativo, cor, ordem, principal, remoção
+- [x] Estoque: saldo por cor, movimentações idempotentes e histórico imutável
+- [x] Revalidação do cache da loja após alterações; E2E painel → loja
+- [ ] Homologação do Cloudflare R2 com bucket real (docs/MEDIA_STORAGE.md)
 
 ## Rodada 01 (plano original) — Design system e catálogo (modelo + admin de produtos)
 

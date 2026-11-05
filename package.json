@@ -33,7 +33,8 @@
     "db:check-env": "node scripts/check-db-env.mjs",
     "db:ps": "docker compose -f infra/docker-compose.yml --env-file infra/.env ps",
     "db:port": "docker compose -f infra/docker-compose.yml --env-file infra/.env port postgres 5432",
-    "admin:create": "node scripts/check-db-env.mjs && pnpm --filter @dona-linna/api admin:create"
+    "admin:create": "node scripts/check-db-env.mjs && pnpm --filter @dona-linna/api admin:create",
+    "e2e": "node scripts/e2e/catalog-flow.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -42,6 +43,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.7",
     "globals": "17.14.0",
+    "playwright-core": "1.63.0",
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1"

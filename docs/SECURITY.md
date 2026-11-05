@@ -135,3 +135,18 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
 > Os testes automatizados (116 de integração, com PostgreSQL real, e verificação em navegador)
 > **não comprovam** ausência de vulnerabilidades. Recomenda-se revisão de segurança independente
 > antes do lançamento.
+
+## 8. Catálogo, fotos e estoque (Rodada 01.C)
+
+- Todas as rotas `/v1/admin/*` de catálogo e estoque usam `requireSession` + `requirePermission`;
+  escrita exige CSRF e origem permitida (mesmos guardas da 01.B). Nenhum atalho de desenvolvimento
+  desliga autenticação.
+- Upload: limites de multipart (1 arquivo, 10 MB, 5 campos), assinatura real + `sharp`,
+  re-codificação WebP sem metadados, chaves geradas pelo servidor, sem sobrescrita, exclusão por
+  contagem de referências (docs/MEDIA_STORAGE.md).
+- Credenciais R2 só na API; produção exige `STORAGE_DRIVER=r2` e URL pública https.
+- `/media/*` (somente driver local): chave validada por regex, `nosniff`, CSP `default-src 'none'`.
+- Revalidação da loja: segredo ≥ 32 caracteres, comparação em tempo constante, lista fechada de
+  tags; rota desligada sem segredo.
+- Estoque: histórico imutável (trigger), atualizações atômicas, idempotência por chave única.
+- Erros do banco traduzidos para mensagens neutras (sem SQL/constraint/stack).

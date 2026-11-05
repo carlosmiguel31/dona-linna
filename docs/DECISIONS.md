@@ -197,3 +197,36 @@ regressão em `tests/integration/timezone.test.ts`. Recomenda-se reportar ao Pri
 
 Planejado (TOTP) antes da operação com pagamentos reais. Fora do escopo da 01.B por exigir
 cadastro de segredo, códigos de recuperação e fluxo de recuperação de conta.
+
+## D-030 — Upload pela API com re-codificação para WebP · Aceita
+
+Fotos passam pela API (não por URL assinada direta ao bucket): permite validar a assinatura
+real do arquivo, rejeitar formatos perigosos (SVG, animações), remover metadados e padronizar
+tamanho. Custo: tráfego de upload pela API (aceitável para o volume de uma loja). Detalhes em
+docs/MEDIA_STORAGE.md.
+
+## D-031 — Abstração de armazenamento (local / R2) com chaves geradas pelo servidor · Aceita
+
+`StorageDriver` com `put` sem sobrescrita, `get`, `delete`. Chaves `<prefixo>/<uuid>.webp`
+validadas por regex no código e CHECK no banco. Exclusão do objeto só sem referências.
+R2 validado apenas contra servidor S3 falso até haver bucket real.
+
+## D-032 — Idempotência de movimentações por cabeçalho `Idempotency-Key` · Aceita
+
+Coluna única `inventory_movements.idempotency_key`. Repetição com o mesmo conteúdo devolve a
+movimentação original; conteúdo diferente → 409; corrida entre requisições iguais resolvida pela
+unicidade do banco (a transação perdedora é desfeita por inteiro).
+
+## D-033 — Revalidação do cache da loja por tag, com segredo compartilhado · Aceita
+
+Consultas do storefront marcadas com a tag `catalog` (60 s). A API chama
+`POST /api/revalidate` após alterações (sem bloquear a operação; falha só gera aviso no log).
+
+## D-034 — `pnpm dev`: proxy do painel responde 503 enquanto a API inicia · Aceita (correção)
+
+Investigação: o `ECONNREFUSED` em 3333 era **transitório** — o painel (Vite) fica pronto em
+menos de 1 s e a API em alguns segundos (compilação do `tsx watch`). O proxy agora devolve 503
+`API_UNAVAILABLE` com uma linha de log curta e o painel mostra "Conectando ao servidor…",
+tentando de novo por ~30 s. Se a API não subir, aparece "Servidor indisponível" com
+"Tentar novamente" — o erro permanente continua visível, não é mascarado nem confundido com
+sessão expirada.
