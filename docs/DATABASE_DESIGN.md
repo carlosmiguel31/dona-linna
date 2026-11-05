@@ -8,11 +8,12 @@ proposta e entram nas rodadas indicadas no roadmap.
 
 ## Implementado na Rodada 01.C — gestão do catálogo
 
-Migration `20261105120000_catalog_admin` (somente aditiva, sem perda de dados):
+Migration `20261105120000_catalog_admin` (somente aditiva, sem perda de dados; atomicidade,
+pré-verificação e recuperação em docs/MIGRATION_01C.md):
 
 - `products.short_description` (≤ 300, não vazia quando presente).
 - `product_images.mime_type`, `byte_size`; CHECK de formato da chave (`products/<uuid>.webp`,
-  `NOT VALID` para não reprocessar linhas antigas) e de metadados (só `image/webp`, tamanho > 0).
+  válido para todas as linhas) e de metadados (só `image/webp`, tamanho > 0).
 - `collections.cover_image_key`, `cover_image_alt` (ambos ou nenhum); status `archived`.
 - `inventory_movements.idempotency_key` única (formato `[A-Za-z0-9_-]{16,80}`).
 - Índice único `product_variants (product_id, lower(color), lower(coalesce(model,'')))`.

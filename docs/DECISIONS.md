@@ -230,3 +230,13 @@ menos de 1 s e a API em alguns segundos (compilação do `tsx watch`). O proxy a
 tentando de novo por ~30 s. Se a API não subir, aparece "Servidor indisponível" com
 "Tentar novamente" — o erro permanente continua visível, não é mascarado nem confundido com
 sessão expirada.
+
+## D-035 — Migration 01.C: transação implícita, pré-verificação e comandos idempotentes · Aceita (revisão 01.C.1)
+
+O schema engine nativo do Prisma 7.10.1 envia o arquivo inteiro numa mensagem do protocolo
+simples; o PostgreSQL o executa como uma transação implícita (comprovado no 17.11, inclusive para
+`ALTER TYPE … ADD VALUE`). `BEGIN`/`COMMIT` explícitos foram rejeitados: em caso de falha deixam a
+conexão abortada e impedem o Prisma de registrar o erro. Defesas extras: pré-verificação que
+aborta antes de qualquer alteração (variações repetidas, chaves de foto inválidas) e comandos
+idempotentes para recuperar qualquer estado parcial reaplicando. Testes em
+`tests/integration/migration-01c.test.ts`; procedimento em docs/MIGRATION_01C.md.
