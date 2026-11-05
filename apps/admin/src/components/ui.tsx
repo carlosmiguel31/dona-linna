@@ -233,3 +233,70 @@ export function DataTable<T>({
     </div>
   )
 }
+
+export function Textarea(props: ComponentProps<'textarea'>) {
+  return (
+    <textarea
+      rows={4}
+      {...props}
+      className={`block w-full rounded-control border border-line bg-white px-3 py-2 text-sm text-ink focus:border-cocoa focus:outline-none focus:ring-2 focus:ring-cocoa/20 aria-[invalid=true]:border-danger ${props.className ?? ''}`}
+    />
+  )
+}
+
+export function Checkbox({ label, ...props }: ComponentProps<'input'> & { label: string }) {
+  return (
+    <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm text-ink">
+      <input type="checkbox" {...props} className="size-4 accent-cocoa" />
+      {label}
+    </label>
+  )
+}
+
+export function Spinner({ label = 'Carregando…' }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-2 py-6 text-sm text-muted"
+    >
+      <span
+        className="size-5 animate-spin rounded-full border-2 border-line border-t-cocoa"
+        aria-hidden="true"
+      />
+      {label}
+    </div>
+  )
+}
+
+export function Pagination({
+  page,
+  totalPages,
+  total,
+  onPage,
+}: {
+  page: number
+  totalPages: number
+  total: number
+  onPage: (page: number) => void
+}) {
+  if (totalPages <= 1) return <p className="text-xs text-muted">{total} registro(s)</p>
+  return (
+    <nav
+      aria-label="Paginação"
+      className="flex flex-wrap items-center justify-between gap-3 text-sm"
+    >
+      <span className="text-muted">
+        Página {page} de {totalPages} · {total} registro(s)
+      </span>
+      <span className="flex gap-2">
+        <Button variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          Anterior
+        </Button>
+        <Button variant="secondary" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>
+          Próxima
+        </Button>
+      </span>
+    </nav>
+  )
+}

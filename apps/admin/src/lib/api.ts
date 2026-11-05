@@ -31,16 +31,31 @@ export function setUnauthorizedHandler(handler: ((code: string) => void) | null)
   onUnauthorized = handler
 }
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+/** Erros de conexão/servidor indisponível (API ainda subindo, proxy sem destino). */
+export function isUnavailable(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.status === 0 || err.status === 502 || err.status === 503 || err.code === 'API_UNAVAILABLE')
+  )
+}
+
+/** Chave única por operação de estoque: repetir o envio não duplica a movimentação. */
+export function newIdempotencyKey(): string {
+  return `adm-${crypto.randomUUID()}`
+}
 
 export async function request<T>(
   method: Method,
   path: string,
   body?: unknown,
-  opts: { silent401?: boolean } = {},
+  opts: { silent401?: boolean; headers?: Record<string, string> } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { accept: 'application/json' }
-  if (body !== undefined) headers['content-type'] = 'application/json'
+  const headers: Record<string, string> = { accept: 'application/json', ...opts.headers }
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
+  // FormData: o navegador define o content-type com o boundary.
+  if (body !== undefined && !isForm) headers['content-type'] = 'application/json'
   if (method !== 'GET' && csrfToken) headers[CSRF_HEADER] = csrfToken
 
   let res: Response
@@ -50,7 +65,7 @@ export async function request<T>(
       headers,
       credentials: 'include',
       cache: 'no-store',
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: isForm ? (body as FormData) : JSON.stringify(body) } : {}),
     })
   } catch {
     throw new ApiError(
@@ -71,7 +86,11 @@ export async function request<T>(
     const err = (json as ApiErrorBody | null)?.error
     const code = err?.code ?? `HTTP_${res.status}`
     if (res.status === 401 && !opts.silent401) onUnauthorized?.(code)
-    throw new ApiError(res.status, code, err?.message ?? 'Erro inesperado')
+    const fallback =
+      res.status === 502 || res.status === 503
+        ? 'O servidor ainda está iniciando ou indisponível. Tente novamente em instantes.'
+        : 'Erro inesperado'
+    throw new ApiError(res.status, code, err?.message ?? fallback)
   }
   return json as T
 }

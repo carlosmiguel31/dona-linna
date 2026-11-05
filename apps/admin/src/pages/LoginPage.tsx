@@ -11,6 +11,9 @@ const SERVER_MESSAGES: Record<string, string> = {
   CSRF_REJECTED:
     'Não foi possível validar a origem do acesso. Abra o painel pelo endereço oficial.',
   NETWORK: 'Não foi possível conectar ao servidor. Verifique sua conexão.',
+  API_UNAVAILABLE: 'O servidor ainda está iniciando ou indisponível. Tente novamente em instantes.',
+  HTTP_502: 'O servidor ainda está iniciando ou indisponível. Tente novamente em instantes.',
+  HTTP_503: 'O servidor ainda está iniciando ou indisponível. Tente novamente em instantes.',
 }
 
 export function LoginPage({ reason }: { reason?: 'expired' | 'logged_out' }) {

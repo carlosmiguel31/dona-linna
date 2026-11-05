@@ -24,9 +24,9 @@ export const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Catálogo',
     items: [
-      { id: 'produtos', label: 'Bolsas', permission: 'catalog:read', round: '01.C' },
-      { id: 'colecoes', label: 'Coleções', permission: 'catalog:read', round: '01.C' },
-      { id: 'estoque', label: 'Estoque', permission: 'inventory:read', round: '01.C' },
+      { id: 'produtos', label: 'Bolsas', permission: 'catalog:read' },
+      { id: 'colecoes', label: 'Coleções', permission: 'catalog:read' },
+      { id: 'estoque', label: 'Estoque', permission: 'inventory:read' },
     ],
   },
   {

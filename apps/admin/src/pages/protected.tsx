@@ -4,40 +4,13 @@ import {
   type AdminSessionInfo,
   type AdminSessionSummary,
 } from '@dona-linna/shared'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Alert, Badge, Button, Card, DataTable, EmptyState, PageHeader } from '../components/ui'
 import { ApiError, request } from '../lib/api'
+import { dateTime } from '../lib/format'
+import { useLoad } from '../lib/useLoad'
 
-type Load<T> =
-  { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; data: T }
-
-function useLoad<T>(path: string) {
-  const [state, setState] = useState<Load<T>>({ status: 'loading' })
-  const [version, setVersion] = useState(0)
-  useEffect(() => {
-    let cancelled = false
-    request<{ data: T }>('GET', path)
-      .then((r) => !cancelled && setState({ status: 'ok', data: r.data }))
-      .catch((err: unknown) => {
-        // 401 já leva à tela de login (AuthContext); aqui só mostramos outros erros.
-        if (cancelled || (err instanceof ApiError && err.status === 401)) return
-        setState({
-          status: 'error',
-          message: err instanceof ApiError ? err.message : 'Erro ao carregar',
-        })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [path, version])
-  const reload = useCallback(() => setVersion((v) => v + 1), [])
-  return { state, reload }
-}
-
-const dateTime = (iso: string) =>
-  new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso))
-
-function Loading() {
+export function Loading() {
   return (
     <p role="status" className="text-sm text-muted">
       Carregando…

@@ -228,14 +228,15 @@ describe('painel protegido', () => {
     expect(calls.some((c) => c.url.endsWith('/admin/admins'))).toBe(false)
   })
 
-  it('OWNER vê administradores; módulos futuros aparecem desabilitados', async () => {
+  it('OWNER vê administradores; catálogo liberado e módulos futuros desabilitados', async () => {
     routes['GET /api/v1/admin/auth/session'] = () => ({
       status: 200,
       body: { data: session('OWNER') },
     })
     render(<App showComponentGallery={false} />)
     const nav = await screen.findByRole('navigation', { name: 'Administração' })
-    expect(within(nav).getByRole('button', { name: /Bolsas/ })).toBeDisabled()
+    expect(within(nav).getByRole('button', { name: /Bolsas/ })).toBeEnabled()
+    expect(within(nav).getByRole('button', { name: /Pedidos/ })).toBeDisabled()
     await act(async () => {
       fireEvent.click(within(nav).getByRole('button', { name: 'Administradores' }))
     })
