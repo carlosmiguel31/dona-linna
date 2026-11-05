@@ -268,3 +268,36 @@ indexação exige autorização do proprietário.
 
 `@dona-linna/shared/format`, `/limits` e `/catalog` não importam Zod. Componentes cliente da
 loja usam só esses subcaminhos; o índice completo continua para API e servidor.
+
+## D-041 — Rodada 03 redefinida: administração comercial antes do carrinho · Aceita (Rodada 03)
+
+Por decisão do proprietário, a Rodada 03 entrega banners, campanhas, cupons (só regras),
+configurações e páginas institucionais. Carrinho, checkout, pedidos, frete e pagamentos ficam
+para as rodadas seguintes, mantendo a ordem relativa do roadmap original.
+
+## D-042 — Cupons sem resgate até existir checkout · Aceita (Rodada 03)
+
+Cupons são cadastrados e validados por uma função pura (`evaluateCoupon`), mas não há rota
+pública, uso registrado nem efeito em estoque. Limites de uso só serão garantidos pelo checkout,
+em transação no servidor. Evita um "resgate" fictício que daria falsa segurança.
+
+## D-043 — Conteúdo institucional como texto estruturado, nunca HTML · Aceita (Rodada 03)
+
+Páginas usam marcação mínima (`##`, `-`, parágrafos) convertida em elementos React. Sem editor
+rico e sem `dangerouslySetInnerHTML`: elimina XSS por conteúdo. Publicar exige confirmação de
+aprovação, registrada com autor e data.
+
+## D-044 — Datas comerciais no fuso America/Sao_Paulo · Aceita (Rodada 03)
+
+Banco em UTC; painel recebe e mostra no fuso da loja (conversão via `Intl`, válida também se
+voltar o horário de verão). Período = início inclusivo, término exclusivo.
+
+## D-045 — Banners sem rotação automática · Aceita (Rodada 03)
+
+Vários banners viram um carrossel com controles manuais e anúncio acessível; nada troca sozinho
+(acessibilidade e movimento reduzido). Máximo de 5 por posição.
+
+## D-046 — Configurações internas visíveis só para OWNER · Aceita (Rodada 03)
+
+`GET /v1/admin/settings` devolve os campos internos como `null` para MANAGER e VIEWER
+(`internalVisible: false`). Credenciais de integrações nunca vão para o banco de configurações.

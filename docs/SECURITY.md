@@ -161,3 +161,16 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
 - Otimizador de imagens restrito a prefixos explícitos (SSRF); IP local só em desenvolvimento.
 - Revalidação: segredo só no servidor, comparação em tempo constante, tags em lista fechada.
 - Indexação bloqueada por padrão em três camadas (docs/STOREFRONT.md).
+
+## 10. Administração comercial (Rodada 03)
+
+- Permissões `marketing:*` e `settings:*` verificadas na API; configurações internas só OWNER.
+- Destinos de botão: só caminho interno (`/…`, sem `//` nem `\`) ou `https://`; validado no
+  painel, na API (Zod) e no banco (CHECK); a loja revalida antes de criar o link.
+- Textos comerciais e institucionais nunca são interpretados como HTML (teste de XSS na loja e
+  no painel). Chaves de imagem geradas pelo servidor e restritas por CHECK.
+- Schema de configurações estrito: campos desconhecidos (ex.: tokens de pagamento) → 400.
+  Auditoria de configurações registra os NOMES dos campos alterados, não os valores.
+- Cupons: sem rota pública; desconto nunca vem do cliente; nada altera estoque.
+- API pública devolve só dados publicados e vigentes; nenhum id de administrador, nota interna
+  ou rascunho (teste de integração dedicado).

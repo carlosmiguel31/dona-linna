@@ -61,6 +61,11 @@ Banco, migrations e testes de integração no Windows: [`docs/LOCAL_DATABASE.md`
 | `GET /v1/store/collections/:slug`          | Detalhe da coleção                                                                                                                                                                                                                                                       |
 | `GET /v1/store/collections/:slug/products` | Bolsas da coleção (mesmos filtros; ordem padrão = a do painel)                                                                                                                                                                                                           |
 
+| `GET /v1/store/banners?placement=` | Banners publicados e vigentes (`home_hero` ou `home_secondary`), até 5 |
+| `GET /v1/store/settings` | Configurações públicas e páginas institucionais publicadas |
+| `GET /v1/store/pages/:key` | Página institucional publicada (404 se rascunho) |
+| `GET /v1/store/campaigns/:slug` | Campanha ativa e no período (404 fora disso); `/products` lista as bolsas |
+
 Respostas: `{ data }` ou `{ data, pagination }`; erros: `{ error: { code, message, requestId } }`.
 
 ## API administrativa (sessão por cookie + CSRF)
@@ -72,31 +77,37 @@ Respostas: `{ data }` ou `{ data, pagination }`; erros: `{ error: { code, messag
 | `GET /v1/admin/auth/sessions` · `POST /v1/admin/auth/sessions/revoke-others` · `DELETE /v1/admin/auth/sessions/:id` | sessão (só as próprias)    |
 | `GET /v1/admin/catalog/summary`                                                                                     | `catalog:read`             |
 | `GET /v1/admin/admins` · `PATCH /v1/admin/admins/:id`                                                               | `admins:manage` (OWNER)    |
+| `GET /v1/admin/banners`, `/campaigns`, `/coupons` (e `/:id`)                                                        | `marketing:read`           |
+| `POST`/`PATCH`/`PUT` em banners, campanhas e cupons (publicar, ordenar, imagens, ativar, arquivar)                  | `marketing:write`          |
+| `GET /v1/admin/settings` · `GET /v1/admin/pages` (e `/:key`)                                                        | `settings:read`            |
+| `PUT /v1/admin/settings` · `PATCH /v1/admin/pages/:key` · `POST …/publish` · `POST …/unpublish`                     | `settings:write` (OWNER)   |
 
 Guia: [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md). Segurança: `docs/SECURITY.md` §7.
 
 ## Comandos
 
-| Comando              | O que faz                                                 |
-| -------------------- | --------------------------------------------------------- |
-| `pnpm dev`           | Todas as aplicações em modo desenvolvimento               |
-| `pnpm dev:api`       | Só a API (também `dev:storefront`, `dev:admin`)           |
-| `pnpm typecheck`     | Verificação de tipos em todos os pacotes                  |
-| `pnpm lint`          | ESLint (zero avisos tolerados)                            |
-| `pnpm format:check`  | Prettier                                                  |
-| `pnpm test`          | Testes (Vitest)                                           |
-| `pnpm build`         | Build de produção de todos os pacotes                     |
-| `pnpm check`         | Tudo acima em sequência                                   |
-| `pnpm check:secrets` | Procura `.env` reais, chaves privadas e tokens no projeto |
-| `pnpm db:up/db:down` | Liga/desliga o PostgreSQL local                           |
-| `pnpm clean`         | Remove builds e o cliente Prisma gerado                   |
-| `pnpm e2e:seed`      | Vitrine de TESTE (só com a API no `donalinna_test`)       |
-| `pnpm e2e`           | Fluxo painel → vitrine no navegador (idem)                |
+| Comando               | O que faz                                                 |
+| --------------------- | --------------------------------------------------------- |
+| `pnpm dev`            | Todas as aplicações em modo desenvolvimento               |
+| `pnpm dev:api`        | Só a API (também `dev:storefront`, `dev:admin`)           |
+| `pnpm typecheck`      | Verificação de tipos em todos os pacotes                  |
+| `pnpm lint`           | ESLint (zero avisos tolerados)                            |
+| `pnpm format:check`   | Prettier                                                  |
+| `pnpm test`           | Testes (Vitest)                                           |
+| `pnpm build`          | Build de produção de todos os pacotes                     |
+| `pnpm check`          | Tudo acima em sequência                                   |
+| `pnpm check:secrets`  | Procura `.env` reais, chaves privadas e tokens no projeto |
+| `pnpm db:up/db:down`  | Liga/desliga o PostgreSQL local                           |
+| `pnpm clean`          | Remove builds e o cliente Prisma gerado                   |
+| `pnpm e2e:seed`       | Vitrine de TESTE (só com a API no `donalinna_test`)       |
+| `pnpm e2e`            | Fluxo painel → vitrine no navegador (idem)                |
+| `pnpm e2e:commercial` | Fluxo de banner painel → home no navegador (idem)         |
 
 ## Documentação
 
 Comece por [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md). Vitrine:
-[`docs/STOREFRONT.md`](docs/STOREFRONT.md). Decisões estão em
+[`docs/STOREFRONT.md`](docs/STOREFRONT.md). Administração comercial:
+[`docs/COMMERCIAL_ADMIN.md`](docs/COMMERCIAL_ADMIN.md). Decisões estão em
 [`docs/DECISIONS.md`](docs/DECISIONS.md) e o plano de rodadas em
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
 

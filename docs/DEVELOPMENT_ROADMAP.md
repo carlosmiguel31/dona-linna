@@ -72,7 +72,16 @@ Critérios de aceite:
   intencional de indexação. **Pendente:** medir em produção com fotos e domínio reais.
 - Categorias: o catálogo só tem bolsas e não há entidade de categoria; coleções cumprem o papel.
 
-## Rodada 03 — Carrinho, estoque e pedidos
+## Rodada 03 — Administração comercial (entregue, aguardando homologação)
+
+- [x] Banners da home (desktop/celular, período, prioridade, pré-visualização, publicação)
+- [x] Campanhas com bolsas, coleções e banners; página pública só durante a vigência
+- [x] Cupons: cadastro e regras testadas, **sem resgate** (não há checkout)
+- [x] Configurações públicas/internas e páginas institucionais com aprovação explícita
+- [x] E2E painel → home no navegador (computador e celular)
+- Pendente (Dona Linna): textos oficiais das páginas, dados legais e contatos reais.
+
+## Rodada seguinte — Carrinho, estoque e pedidos
 
 - Carrinho persistente, revalidação de preço no backend, reserva de estoque com expiração.
 - Criação de pedido idempotente; máquina de estados.
@@ -97,7 +106,8 @@ Critérios de aceite:
 
 ## Rodada 07 — Admin completo
 
-- Dashboard com indicadores reais, clientes, cupons e promoções, banners, relatórios, configurações.
+- Dashboard com indicadores reais, clientes, relatórios, auditoria (banners, cupons e
+  configurações já entregues na Rodada 03; resgate de cupom entra com o checkout).
 
 ## Rodada 08 — Conformidade e endurecimento
 

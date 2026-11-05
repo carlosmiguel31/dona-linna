@@ -86,3 +86,9 @@ pnpm check
 | Suspeita de sessão comprometida | Painel → "Encerrar outras sessões"; ou no banco: `UPDATE admin_sessions SET revoked_at = now(), revoked_reason = 'incident' WHERE revoked_at IS NULL;` |
 | Conta bloqueada por tentativas  | Aguardar (1 min, dobrando até 60 min) — o bloqueio é por conta e persistente                                                                           |
 | Esqueceu a senha do único OWNER | Não há recuperação por e-mail nesta rodada; procedimento local a definir na rodada de gestão de administradores                                        |
+
+## 8. Permissões da administração comercial (Rodada 03)
+
+Banners, campanhas e cupons: OWNER e MANAGER alteram; VIEWER só lê. Configurações e páginas
+institucionais: todos leem os campos públicos; só OWNER altera, publica e lê os campos internos.
+Detalhes: [`COMMERCIAL_ADMIN.md`](COMMERCIAL_ADMIN.md).
