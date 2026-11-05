@@ -156,3 +156,44 @@ URLs compartilháveis; páginas filtradas recebem `noindex, follow` e `canonical
   `db:up`, `db:migrate:deploy`, `db:status` e `test:integration`.
 - **Consequência**: uma porta errada passa a falhar antes de qualquer conexão; a identidade do
   banco é conferida com `pnpm db:port` e `docker ps --filter publish=5433` antes das migrations.
+
+## D-023 — Sessões opacas no servidor, não JWT · Aceita (Rodada 01.B)
+
+Revogação imediata (logout, incidente, mudança de papel), expiração controlada no servidor e
+nenhum dado no cliente além de um identificador aleatório. JWT exigiria lista de revogação para o
+mesmo efeito. Custo: uma consulta ao banco por requisição autenticada (aceitável no porte atual).
+
+## D-024 — Argon2id via @node-rs/argon2 · Aceita
+
+Binários pré-compilados (inclui Windows x64), sem node-gyp nem script de instalação.
+Parâmetros: 2º perfil da RFC 9106 (64 MiB, t=3, p=4), ~50 ms por verificação medido em 2 vCPUs.
+Alternativa `argon2` (node-gyp-build) descartada pela compilação/scripts no Windows.
+
+## D-025 — CSRF: origem + token derivado (HMAC) · Aceita
+
+SameSite=Strict não basta (sites na mesma "site" — ex.: outra porta de localhost ou subdomínio —
+enviam o cookie). Camada 1: Origin/Referer em lista explícita. Camada 2: `x-csrf-token` =
+HMAC(segredo, token da sessão): sem armazenamento extra, muda a cada login, inútil sem o cookie.
+Verificado em navegador real com um "site atacante" em localhost:4999.
+
+## D-026 — Proxy /api no Vite (e no proxy reverso em produção) · Aceita
+
+O painel e a API aparecem como a mesma origem para o navegador: cookie primário, sem CORS com
+credenciais para o painel. CORS explícito continua disponível (testado com outra porta).
+
+## D-027 — Bloqueio de login por conta no PostgreSQL + por IP em memória · Aceita
+
+O bloqueio por conta precisa valer entre instâncias e reinícios (banco). O limite por IP em
+memória é complementar; com múltiplas instâncias, migrar para store compartilhado.
+
+## D-028 — Conexões do Prisma em TimeZone=UTC · Aceita (correção)
+
+O adapter `@prisma/adapter-pg` 7.10.1 descarta o fuso de `timestamptz` ao ler. Com a sessão do
+PostgreSQL em `America/Sao_Paulo` (definida pelo `TZ` do container), valores de `now()` eram lidos
+3 h errados. `options: '-c TimeZone=UTC'` em `lib/database.ts` corrige leitura e escrita; teste de
+regressão em `tests/integration/timezone.test.ts`. Recomenda-se reportar ao Prisma.
+
+## D-029 — 2FA para OWNER adiado · Proposta
+
+Planejado (TOTP) antes da operação com pagamentos reais. Fora do escopo da 01.B por exigir
+cadastro de segredo, códigos de recuperação e fluxo de recuperação de conta.

@@ -25,12 +25,10 @@
 
 ## 3. Planejado por rodada
 
-**Autenticação administrativa**: senha com Argon2id; sessão opaca em cookie `httpOnly; Secure;
-SameSite=Strict`, hash do token no banco, expiração e revogação; 2FA TOTP obrigatório para o
-proprietário; bloqueio progressivo após falhas; proteção CSRF (SameSite + verificação de origem);
-admin preferencialmente atrás de Cloudflare Access.
+**Autenticação administrativa**: implementada na Rodada 01.B — ver §7. Pendente: 2FA TOTP
+para OWNER (decisão D-029) e admin atrás de Cloudflare Access em produção.
 
-**Autorização**: papéis `owner` e `operator`, checagem em cada rota `/v1/admin/*`.
+**Autorização**: RBAC OWNER/MANAGER/VIEWER, verificado na API em cada rota `/v1/admin/*` (§7).
 
 **Proteção contra abuso**: rate limit específico por rota (login, cotação de frete, criação de
 pedido, aplicação de cupom); limite de itens por carrinho; Cloudflare Turnstile no checkout se
@@ -82,3 +80,58 @@ reembolso, cupom, usuários, configurações).
 - Inventar credenciais, CNPJ, dados fiscais ou dados de clientes.
 - Considerar pedido pago pelo retorno do navegador.
 - Versionar `.env` ou chaves.
+
+## 7. Autenticação administrativa (Rodada 01.B)
+
+### Arquitetura
+
+Sessões **opacas, persistidas no servidor e revogáveis** (não JWT).
+
+| Item             | Implementação                                                                                                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Senha            | Argon2id, m = 64 MiB, t = 3, p = 4 (RFC 9106 §4, 2º perfil); rehash automático se os parâmetros mudarem                                                                                                                                                                       |
+| Token de sessão  | 256 bits do CSPRNG, base64url; o banco guarda só o SHA-256 (`admin_sessions.token_hash`)                                                                                                                                                                                      |
+| Cookie           | `HttpOnly`, `SameSite=Strict`, `Path=/`; em produção `Secure` + prefixo `__Host-` (sem `Domain`)                                                                                                                                                                              |
+| Expiração        | Inatividade 30 min (renovada no uso, nunca além da absoluta) e absoluta 12 h; verificadas no servidor                                                                                                                                                                         |
+| Rotação          | Todo login cria sessão nova e revoga a trazida no cookie (anti-fixação)                                                                                                                                                                                                       |
+| Revogação        | Logout, "encerrar outras sessões", desativação/mudança de papel do admin (revoga todas)                                                                                                                                                                                       |
+| CSRF (2 camadas) | (1) `Origin`/`Referer` precisa estar em `ADMIN_ORIGINS` em todo POST/PATCH/DELETE de `/v1/admin/*`, inclusive login; (2) cabeçalho `x-csrf-token` = HMAC-SHA256(`ADMIN_SESSION_SECRET`, token da sessão), comparado em tempo constante                                        |
+| CORS             | Lista explícita (`CORS_ORIGINS` ∪ `ADMIN_ORIGINS`), credenciais só para elas; curinga recusado na validação do ambiente                                                                                                                                                       |
+| Respostas        | `Cache-Control: no-store` em todo `/v1/admin/*`; nada de hash, token ou detalhe interno                                                                                                                                                                                       |
+| Força bruta      | Por conta, **no PostgreSQL** (`admin_login_throttles`): 5 falhas/15 min → bloqueio de 1 min, dobrando até 60 min — vale para e-mails inexistentes; por IP, 10 logins/min (`@fastify/rate-limit`, memória do processo)                                                         |
+| Enumeração       | Mesma resposta (401 `INVALID_CREDENTIALS`) para senha errada, e-mail inexistente e conta desativada; hash fictício verificado quando o e-mail não existe (tempo semelhante)                                                                                                   |
+| Auditoria        | `admin_audit_logs` (somente inserção, trigger): login ok/falha/bloqueado, logout, revogações, acesso negado, CSRF recusado, mudanças de papel/status. E-mail tentado vira hash curto; metadados com chaves como `password`, `token`, `cookie`, `hash` são recusados no código |
+| Logs             | Pino com redação de `cookie`, `set-cookie`, `x-csrf-token`, `*.password`, `*.csrfToken`                                                                                                                                                                                       |
+| Fuso             | Conexões em `TimeZone=UTC` (o adapter pg do Prisma 7 descarta o fuso — ver D-028)                                                                                                                                                                                             |
+
+### Papéis (menor privilégio)
+
+| Permissão                                                  | OWNER | MANAGER | VIEWER |
+| ---------------------------------------------------------- | :---: | :-----: | :----: |
+| catalog:read / inventory:read / orders:read / reports:read |   ✓   |    ✓    |   ✓    |
+| catalog:write / inventory:write / orders:write             |   ✓   |    ✓    |        |
+| customers:read                                             |   ✓   |    ✓    |        |
+| customers:write (inclui exclusão LGPD)                     |   ✓   |         |        |
+| payments:refund                                            |   ✓   |         |        |
+| settings:write                                             |   ✓   |         |        |
+| admins:manage                                              |   ✓   |         |        |
+| audit:read                                                 |   ✓   |         |        |
+
+Regras: o papel vem **sempre do banco** (nunca do cliente); OWNER **não** é atribuível pela API
+(só o bootstrap local cria OWNER); ninguém altera o próprio papel/status; o último OWNER ativo não
+pode ser rebaixado nem desativado — garantido no código **e** por trigger no banco
+(`admin_users_require_active_owner_trg`).
+
+### Produção (pendente de implantação)
+
+- Servir painel e API no **mesmo site** via proxy reverso (ex.: `admin.<domínio>` com `/api` →
+  API), mantendo o cookie primário — mesmo desenho do proxy do Vite em desenvolvimento.
+- `NODE_ENV=production` liga `Secure` + `__Host-` automaticamente e exige `ADMIN_ORIGINS` em https.
+- `TRUST_PROXY=true` atrás de proxy, para o rate limit usar o IP real.
+- Rate limit por IP em memória vale por instância: com várias instâncias, usar store
+  compartilhado (Redis) — o bloqueio por conta já é compartilhado (PostgreSQL).
+- 2FA TOTP para OWNER antes de operar pagamentos reais (D-029).
+
+> Os testes automatizados (116 de integração, com PostgreSQL real, e verificação em navegador)
+> **não comprovam** ausência de vulnerabilidades. Recomenda-se revisão de segurança independente
+> antes do lançamento.

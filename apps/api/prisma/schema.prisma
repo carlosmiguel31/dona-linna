@@ -1,6 +1,7 @@
 // Dona Linna — schema Prisma
 //
 // Rodada 01.A: catálogo de bolsas e controle de estoque.
+// Rodada 01.B: administradores, sessões, limitação de login e auditoria.
 // Convenções (docs/DATABASE_DESIGN.md):
 //   - dinheiro em centavos inteiros (*_cents)
 //   - peso em gramas (*_g) e dimensões em milímetros (*_mm)
@@ -117,7 +118,7 @@ model ProductVariant {
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  product      Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product      Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
   images       ProductImage[]
   inventory    Inventory?
   movements    InventoryMovement[]
@@ -206,7 +207,7 @@ model InventoryMovement {
   onHandAfter   Int                   @map("on_hand_after")
   reason        String                @db.VarChar(500)
   source        MovementSource
-  /// Usuário administrativo (FK será criada com a tabela admin_users na Rodada 01.B).
+  /// Administrador que fez a movimentação (nulo para movimentações do sistema).
   actorId       String?               @map("actor_id") @db.Uuid
   /// Referência da operação de origem (ex.: "order", "<id>").
   referenceType String?               @map("reference_type") @db.VarChar(40)
@@ -214,9 +215,11 @@ model InventoryMovement {
   createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
 
   variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  actor   AdminUser?     @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([variantId, createdAt])
   @@index([referenceType, referenceId])
+  @@index([actorId])
   @@map("inventory_movements")
 }
 
@@ -238,4 +241,124 @@ model StockReservation {
   @@index([variantId, status])
   @@index([referenceType, referenceId])
   @@map("stock_reservations")
+}
+
+// ---------------------------------------------------------------------------
+// Administração (Rodada 01.B)
+// ---------------------------------------------------------------------------
+
+/// Permissões de cada papel: apps/api/src/modules/auth/rbac.ts e docs/SECURITY.md.
+enum AdminRole {
+  OWNER
+  MANAGER
+  VIEWER
+}
+
+enum AdminStatus {
+  active
+  disabled
+}
+
+enum AdminAuditEvent {
+  login_succeeded
+  login_failed
+  login_locked
+  logout
+  session_revoked
+  sessions_revoked
+  access_denied
+  csrf_rejected
+  admin_created
+  admin_role_changed
+  admin_status_changed
+}
+
+enum AuditResult {
+  success
+  failure
+  denied
+}
+
+/// Administradores. Não há cadastro público: criação só pelo comando local
+/// `pnpm admin:create` (primeiro OWNER) ou por OWNER autenticado (rodadas futuras).
+model AdminUser {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  name              String      @db.VarChar(120)
+  /// Normalizado (trim + minúsculas); CHECK no banco garante a normalização.
+  email             String      @unique @db.VarChar(254)
+  /// Hash Argon2id no formato PHC. Nunca é devolvido pela API.
+  passwordHash      String      @map("password_hash") @db.VarChar(255)
+  role              AdminRole
+  status            AdminStatus @default(active)
+  lastLoginAt       DateTime?   @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt DateTime    @default(now()) @map("password_changed_at") @db.Timestamptz(3)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions  AdminSession[]
+  auditLogs AdminAuditLog[]
+  movements InventoryMovement[]
+
+  @@index([role, status])
+  @@map("admin_users")
+}
+
+/// Sessão opaca. O cookie carrega um token aleatório de 256 bits; o banco guarda
+/// apenas o SHA-256 desse token (`token_hash`), nunca o valor bruto.
+model AdminSession {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  adminUserId    String    @map("admin_user_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash") @db.VarChar(64)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastActivityAt DateTime  @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  /// Expiração por inatividade (renovada a cada uso, nunca além de expires_at).
+  idleExpiresAt  DateTime  @map("idle_expires_at") @db.Timestamptz(3)
+  /// Expiração absoluta (não é renovada).
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason  String?   @map("revoked_reason") @db.VarChar(40)
+  ip             String?   @db.VarChar(64)
+  userAgent      String?   @map("user_agent") @db.VarChar(255)
+
+  admin AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Restrict)
+
+  @@index([adminUserId, revokedAt])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+}
+
+/// Limitação persistente de tentativas de login, por e-mail (hash) — vale também
+/// para e-mails inexistentes (evita enumeração) e entre várias instâncias da API.
+model AdminLoginThrottle {
+  /// SHA-256 do e-mail normalizado. O e-mail em si não é guardado aqui.
+  keyHash         String    @id @map("key_hash") @db.VarChar(64)
+  failures        Int       @default(0)
+  windowStartedAt DateTime  @default(now()) @map("window_started_at") @db.Timestamptz(3)
+  lockedUntil     DateTime? @map("locked_until") @db.Timestamptz(3)
+  lockCount       Int       @default(0) @map("lock_count")
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("admin_login_throttles")
+}
+
+/// Auditoria administrativa — somente inserção (trigger). Metadados nunca contêm
+/// senha, cookie, token ou hash de senha.
+model AdminAuditLog {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  adminUserId String?         @map("admin_user_id") @db.Uuid
+  event       AdminAuditEvent
+  result      AuditResult
+  /// Correlação com os logs da API (x-request-id).
+  requestId   String?         @map("request_id") @db.VarChar(64)
+  ip          String?         @db.VarChar(64)
+  userAgent   String?         @map("user_agent") @db.VarChar(255)
+  metadata    Json            @default("{}")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  admin AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([adminUserId, createdAt])
+  @@index([event, createdAt])
+  @@map("admin_audit_logs")
 }

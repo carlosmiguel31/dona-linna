@@ -4,6 +4,7 @@ export * from './catalog.js'
 export * from './errors.js'
 export * from './catalog-schemas.js'
 export * from './catalog-dto.js'
+export * from './admin.js'
 
 export const BRAND = {
   name: 'Dona Linna',

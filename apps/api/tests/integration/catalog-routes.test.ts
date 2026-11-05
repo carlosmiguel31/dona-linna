@@ -11,7 +11,13 @@ const prisma = db.prisma
 let app: FastifyInstance
 
 const env = (extra: Record<string, string> = {}) =>
-  loadEnv({ NODE_ENV: 'test', DATABASE_URL: testDatabaseUrl(), RATE_LIMIT_MAX: '10000', ...extra })
+  loadEnv({
+    NODE_ENV: 'test',
+    DATABASE_URL: testDatabaseUrl(),
+    RATE_LIMIT_MAX: '10000',
+    ADMIN_SESSION_SECRET: 'segredo-de-integracao-com-mais-de-32-caracteres',
+    ...extra,
+  })
 
 beforeAll(async () => {
   await resetData(db)

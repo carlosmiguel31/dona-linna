@@ -9,6 +9,7 @@ const baseEnv = {
   NODE_ENV: 'test',
   DATABASE_URL: 'postgresql://user:pass@127.0.0.1:1/none',
   CORS_ORIGINS: 'http://localhost:3000,http://localhost:5173',
+  ADMIN_SESSION_SECRET: 'segredo-de-teste-unitario-com-mais-de-32-caracteres',
 }
 
 function fakeDb(up: boolean): Database {

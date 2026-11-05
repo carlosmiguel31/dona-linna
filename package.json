@@ -32,7 +32,8 @@
     "db:status": "node scripts/check-db-env.mjs && pnpm --filter @dona-linna/api db:status",
     "db:check-env": "node scripts/check-db-env.mjs",
     "db:ps": "docker compose -f infra/docker-compose.yml --env-file infra/.env ps",
-    "db:port": "docker compose -f infra/docker-compose.yml --env-file infra/.env port postgres 5432"
+    "db:port": "docker compose -f infra/docker-compose.yml --env-file infra/.env port postgres 5432",
+    "admin:create": "node scripts/check-db-env.mjs && pnpm --filter @dona-linna/api admin:create"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

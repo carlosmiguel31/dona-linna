@@ -28,6 +28,32 @@ const envSchema = z
       .refine((v) => /^postgres(ql)?:\/\//.test(v), 'DATABASE_URL deve ser uma URL postgresql://'),
     /** Origens autorizadas (storefront e admin), separadas por vírgula. */
     CORS_ORIGINS: csv,
+    /**
+     * Origens do PAINEL ADMIN. Requisições que alteram estado em /v1/admin/* só são
+     * aceitas com Origin (ou Referer) nesta lista. Padrão: Vite local (dev 5173, preview 4173).
+     */
+    ADMIN_ORIGINS: z
+      .string()
+      .default(
+        'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173',
+      )
+      .transform((v) =>
+        v
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+    /** Segredo para derivar o token CSRF da sessão (HMAC). Mínimo 32 caracteres. */
+    ADMIN_SESSION_SECRET: z
+      .string({ error: 'ADMIN_SESSION_SECRET é obrigatória' })
+      .min(32, 'ADMIN_SESSION_SECRET deve ter ao menos 32 caracteres')
+      .refine((v) => !/^TROQUE/i.test(v), 'ADMIN_SESSION_SECRET ainda é o valor de exemplo'),
+    /** Tentativas de login por IP por minuto (além do bloqueio persistente por conta). */
+    ADMIN_LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(10),
+    /** Expiração por inatividade da sessão administrativa. */
+    ADMIN_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
+    /** Expiração absoluta da sessão administrativa. */
+    ADMIN_SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(24).default(12),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     /** URL pública base das imagens (ex.: domínio público do bucket R2). Vazio = sem URL. */
@@ -48,7 +74,29 @@ const envSchema = z
       .transform((v) => v === 'true'),
   })
   .superRefine((env, ctx) => {
+    for (const key of ['CORS_ORIGINS', 'ADMIN_ORIGINS'] as const) {
+      for (const origin of env[key]) {
+        // Com credenciais, curinga é proibido e cada origem precisa ser exata.
+        if (origin === '*' || !/^https?:\/\/[^/\s*]+$/.test(origin)) {
+          ctx.addIssue({ code: 'custom', path: [key], message: `origem inválida: ${origin}` })
+        }
+      }
+    }
+    if (env.ADMIN_SESSION_IDLE_MINUTES > env.ADMIN_SESSION_ABSOLUTE_HOURS * 60) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ADMIN_SESSION_IDLE_MINUTES'],
+        message: 'não pode ser maior que a expiração absoluta',
+      })
+    }
     if (env.NODE_ENV === 'production') {
+      if (env.ADMIN_ORIGINS.some((o) => !o.startsWith('https://'))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ADMIN_ORIGINS'],
+          message: 'em produção todas as origens do admin devem usar https://',
+        })
+      }
       if (env.CORS_ORIGINS.length === 0) {
         ctx.addIssue({ code: 'custom', path: ['CORS_ORIGINS'], message: 'obrigatória em produção' })
       }

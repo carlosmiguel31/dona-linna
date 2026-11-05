@@ -1,45 +1,54 @@
+import type { Permission } from '@dona-linna/shared'
+
 export type NavItem = {
   id: string
   label: string
-  /** Rodada em que o módulo será entregue. Itens com `round` ficam desabilitados. */
+  /** Permissão exigida (a API também verifica — isto só organiza a navegação). */
+  permission?: Permission
+  /** Rodada de entrega. Itens com `round` ficam desabilitados. */
   round?: string
 }
 
 /**
- * Estrutura de navegação planejada (PRODUCT_REQUIREMENTS.md §2).
- * Nenhum módulo de escrita está disponível: todos exigem autenticação (Rodada 01.B).
+ * Estrutura do painel (PRODUCT_REQUIREMENTS.md §2). Itens sem permissão do papel
+ * atual não aparecem; acesso direto pela URL mostra "acesso negado".
  */
 export const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Geral',
     items: [
       { id: 'inicio', label: 'Início' },
-      { id: 'painel', label: 'Indicadores', round: '07' },
+      { id: 'painel', label: 'Indicadores', permission: 'reports:read', round: '07' },
     ],
   },
   {
     section: 'Catálogo',
     items: [
-      { id: 'produtos', label: 'Bolsas', round: '01.B' },
-      { id: 'colecoes', label: 'Coleções', round: '01.B' },
-      { id: 'estoque', label: 'Estoque', round: '01.B' },
+      { id: 'produtos', label: 'Bolsas', permission: 'catalog:read', round: '01.C' },
+      { id: 'colecoes', label: 'Coleções', permission: 'catalog:read', round: '01.C' },
+      { id: 'estoque', label: 'Estoque', permission: 'inventory:read', round: '01.C' },
     ],
   },
   {
     section: 'Vendas',
     items: [
-      { id: 'pedidos', label: 'Pedidos', round: '03' },
-      { id: 'clientes', label: 'Clientes', round: '07' },
-      { id: 'cupons', label: 'Cupons', round: '07' },
+      { id: 'pedidos', label: 'Pedidos', permission: 'orders:read', round: '03' },
+      { id: 'clientes', label: 'Clientes', permission: 'customers:read', round: '07' },
+      { id: 'cupons', label: 'Cupons', permission: 'catalog:write', round: '07' },
     ],
   },
   {
     section: 'Loja',
     items: [
-      { id: 'frete', label: 'Frete', round: '04' },
-      { id: 'banners', label: 'Banners', round: '07' },
-      { id: 'configuracoes', label: 'Configurações', round: '07' },
-      { id: 'auditoria', label: 'Auditoria', round: '01.B' },
+      { id: 'administradores', label: 'Administradores', permission: 'admins:manage' },
+      { id: 'frete', label: 'Frete', permission: 'settings:write', round: '04' },
+      { id: 'banners', label: 'Banners', permission: 'catalog:write', round: '07' },
+      { id: 'configuracoes', label: 'Configurações', permission: 'settings:write', round: '07' },
+      { id: 'auditoria', label: 'Auditoria', permission: 'audit:read', round: '07' },
     ],
   },
 ]
+
+export function findNavItem(id: string): NavItem | undefined {
+  return ADMIN_NAV.flatMap((s) => s.items).find((i) => i.id === id)
+}

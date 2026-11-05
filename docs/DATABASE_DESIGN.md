@@ -6,6 +6,22 @@ PostgreSQL 17 + Prisma 7.
 `20261104193000_catalog_inventory` (ver §Implementado). As demais entidades continuam como
 proposta e entram nas rodadas indicadas no roadmap.
 
+## Implementado na Rodada 01.B — administração
+
+Migration `20261104210000_admin_auth` (incremental; não altera dados do catálogo).
+
+| Tabela                         | Observações                                                                                                                                                                                                                |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin_users`                  | `email` único e normalizado (CHECK `email = lower(btrim(email))` + formato); `password_hash` Argon2id (CHECK `$argon2id$%`); `role` OWNER/MANAGER/VIEWER; `status` active/disabled; `last_login_at`, `password_changed_at` |
+| `admin_sessions`               | `token_hash` (SHA-256, 64 hex, único) — nunca o token; `last_activity_at`, `idle_expires_at` ≤ `expires_at`; `revoked_at` + `revoked_reason` (juntos); `ip`, `user_agent`                                                  |
+| `admin_login_throttles`        | Chave = SHA-256 do e-mail normalizado; `failures`, `window_started_at`, `locked_until`, `lock_count`                                                                                                                       |
+| `admin_audit_logs`             | `event`, `result`, `request_id`, `ip`, `user_agent`, `metadata` (objeto JSON); somente inserção (trigger)                                                                                                                  |
+| `inventory_movements.actor_id` | Agora com FK para `admin_users` (Restrict)                                                                                                                                                                                 |
+
+Trigger `admin_users_require_active_owner_trg` (por instrução, após INSERT/UPDATE/DELETE): se
+existir algum administrador, precisa existir ao menos um OWNER ativo — o primeiro cadastrado tem de
+ser OWNER e o último OWNER ativo não pode ser removido, rebaixado ou desativado.
+
 ## Implementado na Rodada 01.A
 
 | Tabela                                | Observações                                                                                                                                                                                           |

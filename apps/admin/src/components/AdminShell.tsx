@@ -1,22 +1,32 @@
-import { BRAND } from '@dona-linna/shared'
-import type { ReactNode } from 'react'
+import { BRAND, ROLE_LABEL, type AdminIdentity, type Permission } from '@dona-linna/shared'
+import { useState, type ReactNode } from 'react'
 import { ADMIN_NAV, type NavItem } from '../navigation'
+import { Badge, Button } from './ui'
 
 export function AdminShell({
+  identity,
   current,
   onNavigate,
+  onLogout,
   extraItems = [],
   children,
 }: {
+  identity: AdminIdentity
   current: string
   onNavigate: (id: string) => void
+  onLogout: () => Promise<void>
   extraItems?: NavItem[]
   children: ReactNode
 }) {
-  const sections =
-    extraItems.length > 0
-      ? [...ADMIN_NAV, { section: 'Desenvolvimento', items: extraItems }]
-      : ADMIN_NAV
+  const [leaving, setLeaving] = useState(false)
+  const allowed = (p?: Permission) => !p || identity.permissions.includes(p)
+  const sections = [
+    ...ADMIN_NAV,
+    ...(extraItems.length > 0 ? [{ section: 'Desenvolvimento', items: extraItems }] : []),
+  ]
+    .map((s) => ({ ...s, items: s.items.filter((i) => allowed(i.permission)) }))
+    .filter((s) => s.items.length > 0)
+
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <aside className="border-b border-line bg-cream lg:min-h-dvh lg:border-b-0 lg:border-r">
@@ -49,7 +59,7 @@ export function AdminShell({
                         aria-disabled={disabled || undefined}
                         aria-current={active ? 'page' : undefined}
                         onClick={() => onNavigate(item.id)}
-                        className={`flex w-full min-h-10 items-center justify-between gap-3 rounded-control px-2 text-left text-sm transition-colors ${
+                        className={`flex min-h-10 w-full items-center justify-between gap-3 rounded-control px-2 text-left text-sm transition-colors ${
                           active
                             ? 'bg-white font-medium text-ink shadow-soft'
                             : 'text-ink hover:bg-white/70'
@@ -71,8 +81,26 @@ export function AdminShell({
         </nav>
       </aside>
       <div className="flex min-w-0 flex-col">
-        <header className="flex h-16 items-center justify-end border-b border-line px-6">
-          <p className="text-xs text-muted">Sem sessão · autenticação na Rodada 01.B</p>
+        <header className="flex min-h-16 flex-wrap items-center justify-end gap-3 border-b border-line px-6 py-2">
+          <div className="text-right">
+            <p className="text-sm font-medium text-ink" data-testid="admin-name">
+              {identity.name}
+            </p>
+            <p className="text-xs text-muted">{identity.email}</p>
+          </div>
+          <Badge tone={identity.role === 'OWNER' ? 'brand' : 'neutral'}>
+            {ROLE_LABEL[identity.role]}
+          </Badge>
+          <Button
+            variant="secondary"
+            disabled={leaving}
+            onClick={async () => {
+              setLeaving(true)
+              await onLogout()
+            }}
+          >
+            {leaving ? 'Saindo…' : 'Sair'}
+          </Button>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-8">{children}</main>
       </div>

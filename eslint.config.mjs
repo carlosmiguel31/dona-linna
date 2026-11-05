@@ -22,12 +22,16 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
     rules: {
       '@typescript-eslint/consistent-type-imports': 'error',
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', ignoreRestSiblings: true },
+      ],
       'no-console': ['error', { allow: ['warn', 'error'] }],
     },
   },
   {
-    files: ['scripts/**/*.mjs'],
+    // Scripts e comandos de terminal: a saída no console é o próprio resultado.
+    files: ['scripts/**/*.mjs', 'apps/api/src/cli/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {

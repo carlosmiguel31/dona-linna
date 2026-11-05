@@ -37,10 +37,10 @@ Copy-Item apps\api\.env.example apps\api\.env         # se ainda não existir
 
 Defina uma senha própria (não use `TROQUE_ESTA_SENHA`) **antes da primeira inicialização** do
 volume — depois disso a senha fica gravada no banco. Use só letras e números (evita codificação na
-URL). Gerar uma senha aleatória no PowerShell:
+URL). Gerar uma senha aleatória (gerador criptográfico do Node):
 
 ```powershell
--join ((48..57) + (65..90) + (97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
+node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"   # 48 caracteres hexadecimais
 ```
 
 Use a mesma senha e a mesma porta em `infra/.env` (`POSTGRES_PASSWORD`, `POSTGRES_PORT`) e em

@@ -29,12 +29,22 @@ Critérios de aceite:
 - [x] API pública somente leitura: produtos, produto por slug, coleções, produtos da coleção
 - [x] Serviço de estoque com reserva atômica (sem exposição HTTP)
 - [x] Testes de integração com PostgreSQL real (67)
-- [ ] PostgreSQL via Docker validado no Windows (pendente: ambiente do assistente sem Docker Hub)
+- [x] PostgreSQL 17 via Docker validado no Windows (porta 5433, homologado pelo proprietário)
 
-## Rodada 01.B — Autenticação administrativa e cadastro de bolsas
+## Rodada 01.B — Autenticação administrativa (concluída, aguardando aprovação)
 
-- Autenticação segura (Argon2id, sessão, 2FA), papéis e auditoria.
-- CRUD de bolsas, variações, coleções, estoque (movimentações) e upload de fotos para R2.
+- [x] AdminUser, AdminSession, limitação de login e auditoria (migration incremental)
+- [x] Argon2id, sessões opacas revogáveis, expiração por inatividade e absoluta, rotação no login
+- [x] CSRF em duas camadas, CORS explícito, no-store, RBAC OWNER/MANAGER/VIEWER na API
+- [x] Bootstrap local do primeiro OWNER (`pnpm admin:create`)
+- [x] Login, painel protegido, sessão expirada e acesso negado no admin
+- [x] Testes de integração com PostgreSQL real e verificação em navegador
+- [ ] 2FA TOTP para OWNER (D-029)
+
+## Rodada 01.C — Cadastro de bolsas no admin
+
+- CRUD de bolsas, variações, coleções, estoque (movimentações) e upload de fotos para R2,
+  com as permissões e a auditoria da 01.B.
 
 ## Rodada 01 (plano original) — Design system e catálogo (modelo + admin de produtos)
 

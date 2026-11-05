@@ -13,6 +13,11 @@ export function createDatabase(databaseUrl: string): Database {
     connectionString: databaseUrl,
     // Evita que o readiness check fique pendurado se o banco estiver fora.
     connectionTimeoutMillis: 3_000,
+    // OBRIGATÓRIO: o adapter pg do Prisma 7 descarta o fuso dos valores timestamptz
+    // lidos. Com a sessão em outro fuso (ex.: TZ=America/Sao_Paulo do container),
+    // datas vindas de now() ficariam 3 h erradas — quebrando expiração de sessões,
+    // bloqueios e reservas. Sessão em UTC = leitura e escrita corretas.
+    options: '-c TimeZone=UTC',
   })
   const prisma = new PrismaClient({ adapter })
 

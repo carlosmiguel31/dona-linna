@@ -29,6 +29,10 @@ export function openTestDb(): Database {
 }
 
 const TABLES = [
+  'admin_audit_logs',
+  'admin_sessions',
+  'admin_login_throttles',
+  'admin_users',
   'stock_reservations',
   'inventory_movements',
   'inventory',

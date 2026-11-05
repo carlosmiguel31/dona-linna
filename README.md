@@ -2,9 +2,9 @@
 
 Monorepo da loja virtual própria da Dona Linna. **Catálogo da primeira versão: exclusivamente bolsas.**
 
-> Estado atual: **Rodada 01.A** — design system, catálogo de bolsas (somente leitura) e banco de
-> catálogo/estoque. Ainda não há carrinho, checkout, pagamentos, frete nem login administrativo.
-> Nada disso é simulado.
+> Estado atual: **Rodada 01.B** — catálogo público (somente leitura) e autenticação administrativa
+> (login, sessões, papéis, auditoria). Ainda não há cadastro de bolsas no admin, carrinho, checkout,
+> pagamentos nem frete. Nada disso é simulado.
 
 ## Estrutura
 
@@ -60,6 +60,18 @@ Banco, migrations e testes de integração no Windows: [`docs/LOCAL_DATABASE.md`
 | `GET /v1/store/collections/:slug/products` | Bolsas da coleção (mesmos filtros)                                                                                                                                                                                        |
 
 Respostas: `{ data }` ou `{ data, pagination }`; erros: `{ error: { code, message, requestId } }`.
+
+## API administrativa (sessão por cookie + CSRF)
+
+| Método e rota                                                                                                       | Permissão                  |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `POST /v1/admin/auth/login`                                                                                         | pública (origem do painel) |
+| `GET /v1/admin/auth/session` · `POST /v1/admin/auth/logout`                                                         | sessão                     |
+| `GET /v1/admin/auth/sessions` · `POST /v1/admin/auth/sessions/revoke-others` · `DELETE /v1/admin/auth/sessions/:id` | sessão (só as próprias)    |
+| `GET /v1/admin/catalog/summary`                                                                                     | `catalog:read`             |
+| `GET /v1/admin/admins` · `PATCH /v1/admin/admins/:id`                                                               | `admins:manage` (OWNER)    |
+
+Guia: [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md). Segurança: `docs/SECURITY.md` §7.
 
 ## Comandos
 
