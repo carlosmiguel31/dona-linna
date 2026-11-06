@@ -703,3 +703,121 @@ describe('permissões, CSRF e proteção de dados', () => {
 function pctPayload() {
   return { code: 'PCT10', type: 'percent', percentOff: 10 }
 }
+
+describe('upload de imagens do banner (correção 03.1)', () => {
+  const img = (format: 'jpeg' | 'png' | 'webp', w = 1800, h = 800) =>
+    sharp({ create: { width: w, height: h, channels: 3, background: { r: 140, g: 100, b: 90 } } })
+      .toFormat(format)
+      .toBuffer()
+  const send = (
+    id: string,
+    file: { filename: string; contentType: string; data: Buffer },
+    as: Auth = owner,
+    opts: { csrf?: null } = {},
+  ) =>
+    authed(app, as, 'POST', `/v1/admin/banners/${id}/images/desktop`, {
+      multipart: multipart({ alt: 'Foto de teste' }, file),
+      ...opts,
+    })
+
+  it.each([
+    ['foto.jpg', 'image/jpeg', 'jpeg'],
+    ['foto.PNG', 'image/png', 'png'],
+    ['foto.webp', 'image/webp', 'webp'],
+    ['foto.jfif', 'image/jpeg', 'jpeg'], // nome comum de JPEG no Windows
+    ['sem-tipo.webp', 'application/octet-stream', 'webp'], // Windows sem tipo registrado
+  ] as const)(
+    'OWNER envia %s: processado em WebP e associado ao banner',
+    async (filename, contentType, format) => {
+      const b = await createBanner({}, owner)
+      const res = await send(b.id, { filename, contentType, data: await img(format) })
+      expect(res.statusCode, res.body).toBe(200)
+      const key = res.json().data.desktopImage.storageKey as string
+      expect(key).toMatch(/^banners\/[0-9a-f-]{36}\.webp$/)
+      const stored = await app.inject(`/media/${key}`)
+      expect(stored.statusCode).toBe(200)
+      expect((await sharp(stored.rawPayload).metadata()).format).toBe('webp')
+      const row = await prisma.banner.findUniqueOrThrow({ where: { id: b.id } })
+      expect(row).toMatchObject({ desktopImageKey: key, imageAlt: 'Foto de teste' })
+    },
+  )
+
+  it.each([
+    ['GIF', { filename: 'a.gif', contentType: 'image/gif', data: Buffer.from('GIF89a') }, 400],
+    [
+      'texto com extensão .jpg',
+      { filename: 'a.jpg', contentType: 'image/jpeg', data: Buffer.from('não sou imagem') },
+      400,
+    ],
+    ['PNG com extensão .jpg', null, 400],
+    ['pequena demais', null, 400],
+    [
+      'acima de 10 MB',
+      {
+        filename: 'a.jpg',
+        contentType: 'image/jpeg',
+        data: Buffer.alloc(10 * 1024 * 1024 + 10, 1),
+      },
+      413,
+    ],
+  ])('recusa %s sem alterar o banner', async (label, file, status) => {
+    const b = await createBanner({}, owner)
+    const f =
+      file ??
+      (label === 'PNG com extensão .jpg'
+        ? { filename: 'a.jpg', contentType: 'image/jpeg', data: await img('png') }
+        : { filename: 'a.jpg', contentType: 'image/jpeg', data: await img('jpeg', 300, 200) })
+    const res = await send(b.id, f)
+    expect(res.statusCode, res.body).toBe(status)
+    expect(res.json().error.message).toBeTruthy()
+    const row = await prisma.banner.findUniqueOrThrow({ where: { id: b.id } })
+    expect(row.desktopImageKey).toBeNull()
+  })
+
+  it('sem sessão 401, VIEWER 403, sem CSRF 403; nada é gravado', async () => {
+    const b = await createBanner({}, owner)
+    const file = { filename: 'a.jpg', contentType: 'image/jpeg', data: await img('jpeg') }
+    const body = multipart({ alt: 'x' }, file)
+    const anon = await app.inject({
+      method: 'POST',
+      url: `/v1/admin/banners/${b.id}/images/desktop`,
+      headers: {
+        origin: 'http://localhost:5173',
+        'content-type': `multipart/form-data; boundary=${body.boundary}`,
+      },
+      payload: body.body,
+    })
+    expect(anon.statusCode).toBe(401)
+    expect((await send(b.id, file, viewer)).statusCode).toBe(403)
+    expect((await send(b.id, file, owner, { csrf: null })).statusCode).toBe(403)
+    expect(
+      (await prisma.banner.findUniqueOrThrow({ where: { id: b.id } })).desktopImageKey,
+    ).toBeNull()
+  })
+
+  it('OWNER envia, substitui, publica e o banner aparece na loja com as imagens novas', async () => {
+    const b = await createBanner({}, owner)
+    const first = (
+      await send(b.id, { filename: 'a.png', contentType: 'image/png', data: await img('png') })
+    ).json().data.desktopImage.storageKey
+    const mobile = await authed(app, owner, 'POST', `/v1/admin/banners/${b.id}/images/mobile`, {
+      multipart: multipart(
+        {},
+        { filename: 'm.webp', contentType: 'image/webp', data: await img('webp', 900, 1100) },
+      ),
+    })
+    expect(mobile.statusCode, mobile.body).toBe(200)
+    const second = (
+      await send(b.id, { filename: 'b.jpg', contentType: 'image/jpeg', data: await img('jpeg') })
+    ).json().data.desktopImage.storageKey
+    expect(second).not.toBe(first)
+    expect((await app.inject(`/media/${first}`)).statusCode).toBe(404) // antigo apagado
+    expect((await authed(app, owner, 'POST', `/v1/admin/banners/${b.id}/publish`)).statusCode).toBe(
+      200,
+    )
+    const [pub] = (await app.inject('/v1/store/banners?placement=home_hero')).json().data
+    expect(pub.desktopImage.url).toContain(second)
+    expect(pub.mobileImage.url).toContain('/media/banners/')
+    expect(await prisma.adminAuditLog.count({ where: { event: 'banner_image_changed' } })).toBe(3)
+  })
+})

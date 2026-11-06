@@ -175,6 +175,7 @@ describe('pipeline de imagens', () => {
       ['png', 'a.png'],
       ['webp', 'a.webp'],
       ['avif', 'a.avif'],
+      ['jpeg', 'Foto do WhatsApp.jfif'], // JPEG salvo pelo Windows
     ] as const) {
       expect((await processUploadedImage(name, await img(500, 500, fmt))).mimeType).toBe(
         'image/webp',
@@ -189,6 +190,7 @@ describe('pipeline de imagens', () => {
       async () => Buffer.from('<html><script>alert(1)</script></html>'.repeat(20)),
     ],
     ['PNG com extensão .jpg', 'x.jpg', () => img(500, 500, 'png')],
+    ['PNG com extensão .jfif', 'x.jfif', () => img(500, 500, 'png')],
     ['sem extensão', 'arquivo', () => img(500, 500, 'jpeg')],
     ['SVG', 'x.svg', async () => Buffer.from('<svg/>')],
     ['pequena demais', 'x.jpg', () => img(300, 800, 'jpeg')],

@@ -86,22 +86,23 @@ Guia: [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md). Segurança: `docs/SECURITY
 
 ## Comandos
 
-| Comando               | O que faz                                                 |
-| --------------------- | --------------------------------------------------------- |
-| `pnpm dev`            | Todas as aplicações em modo desenvolvimento               |
-| `pnpm dev:api`        | Só a API (também `dev:storefront`, `dev:admin`)           |
-| `pnpm typecheck`      | Verificação de tipos em todos os pacotes                  |
-| `pnpm lint`           | ESLint (zero avisos tolerados)                            |
-| `pnpm format:check`   | Prettier                                                  |
-| `pnpm test`           | Testes (Vitest)                                           |
-| `pnpm build`          | Build de produção de todos os pacotes                     |
-| `pnpm check`          | Tudo acima em sequência                                   |
-| `pnpm check:secrets`  | Procura `.env` reais, chaves privadas e tokens no projeto |
-| `pnpm db:up/db:down`  | Liga/desliga o PostgreSQL local                           |
-| `pnpm clean`          | Remove builds e o cliente Prisma gerado                   |
-| `pnpm e2e:seed`       | Vitrine de TESTE (só com a API no `donalinna_test`)       |
-| `pnpm e2e`            | Fluxo painel → vitrine no navegador (idem)                |
-| `pnpm e2e:commercial` | Fluxo de banner painel → home no navegador (idem)         |
+| Comando                  | O que faz                                                 |
+| ------------------------ | --------------------------------------------------------- |
+| `pnpm dev`               | Todas as aplicações em modo desenvolvimento               |
+| `pnpm dev:api`           | Só a API (também `dev:storefront`, `dev:admin`)           |
+| `pnpm typecheck`         | Verificação de tipos em todos os pacotes                  |
+| `pnpm lint`              | ESLint (zero avisos tolerados)                            |
+| `pnpm format:check`      | Prettier                                                  |
+| `pnpm test`              | Testes (Vitest)                                           |
+| `pnpm build`             | Build de produção de todos os pacotes                     |
+| `pnpm check`             | Tudo acima em sequência                                   |
+| `pnpm check:secrets`     | Procura `.env` reais, chaves privadas e tokens no projeto |
+| `pnpm db:up/db:down`     | Liga/desliga o PostgreSQL local                           |
+| `pnpm clean`             | Remove builds e o cliente Prisma gerado                   |
+| `pnpm e2e:seed`          | Vitrine de TESTE (só com a API no `donalinna_test`)       |
+| `pnpm e2e`               | Fluxo painel → vitrine no navegador (idem)                |
+| `pnpm e2e:commercial`    | Fluxo de banner painel → home no navegador (idem)         |
+| `pnpm e2e:banner-upload` | Upload de imagens de banner pelo seletor nativo (idem)    |
 
 ## Documentação
 

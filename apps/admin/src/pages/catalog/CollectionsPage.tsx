@@ -28,7 +28,8 @@ import { request } from '../../lib/api'
 import { COLLECTION_STATUS, PRODUCT_STATUS, dateTime } from '../../lib/format'
 import { fieldErrors } from '../../lib/forms'
 import { errorMessage, useLoad } from '../../lib/useLoad'
-import { UPLOAD_RULES, precheck } from '../../lib/upload'
+import { ImageFilePicker } from '../../components/ImageFilePicker'
+import { releasePicked, type PickedImage } from '../../lib/image-pick'
 
 const StatusBadge = ({ status }: { status: string }) => {
   const s = COLLECTION_STATUS[status]!
@@ -444,28 +445,20 @@ function CoverCard({
   canWrite: boolean
   onChange: (c: AdminCollectionDetail) => void
 }) {
-  const [file, setFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<string | null>(null)
+  const [picked, setPicked] = useState<PickedImage | null>(null)
   const [alt, setAlt] = useState(collection.cover?.alt ?? `Coleção ${collection.name}`)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputId = useId()
   const { confirm, element } = useConfirm()
 
-  function pick(f: File | undefined) {
-    if (preview) URL.revokeObjectURL(preview)
-    setError(f ? precheck(f) : null)
-    setFile(f ?? null)
-    setPreview(f ? URL.createObjectURL(f) : null)
-  }
-
   async function upload() {
-    if (!file || !alt.trim()) return setError('Escolha a imagem e descreva-a antes de enviar.')
+    if (!picked || !alt.trim()) return setError('Escolha a imagem e descreva-a antes de enviar.')
     setBusy(true)
     setError(null)
     const form = new FormData()
     form.append('alt', alt.trim())
-    form.append('file', file, file.name)
+    form.append('file', picked.file, picked.file.name)
     try {
       const r = await request<{ data: AdminCollectionDetail }>(
         'POST',
@@ -473,7 +466,8 @@ function CoverCard({
         form,
       )
       onChange(r.data)
-      pick(undefined)
+      releasePicked(picked)
+      setPicked(null)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -496,23 +490,17 @@ function CoverCard({
         )}
         {canWrite && (
           <div className="flex flex-1 flex-col gap-3">
-            <label htmlFor={inputId} className="text-xs font-medium text-ink">
-              {collection.cover ? 'Trocar capa' : 'Enviar capa'}
-            </label>
-            <input
-              id={inputId}
-              type="file"
-              accept={UPLOAD_RULES.accept}
-              onChange={(e) => pick(e.target.files?.[0])}
-              className="text-sm"
+            <ImageFilePicker
+              label={collection.cover ? 'Trocar capa' : 'Enviar capa'}
+              hint="Formato largo (16:9), de preferência com 1200 px de largura ou mais."
+              minWidth={1200}
+              disabled={busy}
+              value={picked}
+              onChange={(p, err) => {
+                setPicked(p)
+                setError(err)
+              }}
             />
-            {preview && (
-              <img
-                src={preview}
-                alt="Pré-visualização da capa"
-                className="aspect-video w-48 rounded-control object-cover"
-              />
-            )}
             <Field id={`${inputId}-alt`} label="Descrição da imagem *">
               <Input
                 id={`${inputId}-alt`}
@@ -523,7 +511,7 @@ function CoverCard({
             </Field>
             {error && <Alert tone="danger" title={error} />}
             <div className="flex gap-2">
-              <Button onClick={upload} disabled={busy || !file}>
+              <Button onClick={upload} disabled={busy || !picked}>
                 {busy ? 'Enviando…' : 'Enviar capa'}
               </Button>
               {collection.cover && (

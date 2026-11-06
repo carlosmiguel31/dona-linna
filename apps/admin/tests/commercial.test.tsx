@@ -371,3 +371,204 @@ describe('configurações e páginas', () => {
     expect(await screen.findByText('Publicada na loja.')).toBeInTheDocument()
   })
 })
+
+/** Simula o navegador lendo a imagem escolhida (jsdom não decodifica imagens). */
+function stubImages(width = 2400, height = 1000) {
+  let n = 0
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => `blob:teste/${++n}`),
+      revokeObjectURL: vi.fn(),
+    }),
+  )
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = width
+      naturalHeight = height
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_v: string) {
+        setTimeout(() => (width > 0 ? this.onload?.() : this.onerror?.()), 0)
+      }
+    },
+  )
+}
+const fileOf = (name: string, type: string, bytes = 2048) =>
+  new File([new Uint8Array(bytes)], name, { type })
+const desktopInput = () => screen.getByLabelText('Imagem para computador') as HTMLInputElement
+
+describe('upload de imagens do banner (correção 03.1)', () => {
+  it('seletor visível: botão "Selecionar imagem" abre o seletor nativo do arquivo', async () => {
+    stubImages()
+    await start(`/banners/${BANNER_ID}`)
+    const buttons = await screen.findAllByRole('button', { name: 'Selecionar imagem' })
+    expect(buttons).toHaveLength(2) // computador e celular
+    const input = desktopInput()
+    expect(input.type).toBe('file')
+    expect(input.disabled).toBe(false)
+    expect(input.accept).toContain('.jpg')
+    const click = vi.spyOn(input, 'click')
+    fireEvent.click(buttons[0]!)
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Enviar imagem para computador' })).toBeDisabled()
+  })
+
+  it.each([
+    ['foto.jpg', 'image/jpeg'],
+    ['foto.PNG', 'image/png'],
+    ['foto.webp', 'image/webp'],
+    ['foto.jfif', 'image/jpeg'],
+    ['sem-tipo.webp', ''], // Windows sem tipo registrado
+  ])('aceita %s: prévia, nome e botão de envio habilitado', async (name, type) => {
+    stubImages()
+    await start(`/banners/${BANNER_ID}`)
+    await screen.findAllByRole('button', { name: 'Selecionar imagem' })
+    fireEvent.change(desktopInput(), { target: { files: [fileOf(name, type)] } })
+    expect(
+      await screen.findByAltText('Pré-visualização da imagem selecionada (ainda não enviada)'),
+    ).toHaveAttribute('src', expect.stringMatching(/^blob:/))
+    expect(
+      screen.getByText(new RegExp(`${name.replace('.', '\\.')} · 2 KB · 2400×1000 px`)),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviar imagem para computador' })).toBeEnabled()
+  })
+
+  it.each([
+    ['animacao.gif', 'image/gif', 2048, 'Formato não aceito'],
+    ['documento.pdf', 'application/pdf', 2048, 'Formato não aceito'],
+    ['enorme.jpg', 'image/jpeg', 10 * 1024 * 1024 + 1, 'maior que 10 MB'],
+    ['vazio.png', 'image/png', 0, 'Arquivo vazio'],
+  ])('recusa %s antes de enviar', async (name, type, bytes, msg) => {
+    stubImages()
+    await start(`/banners/${BANNER_ID}`)
+    await screen.findAllByRole('button', { name: 'Selecionar imagem' })
+    fireEvent.change(desktopInput(), { target: { files: [fileOf(name, type, bytes)] } })
+    expect(await screen.findByText(new RegExp(msg))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviar imagem para computador' })).toBeDisabled()
+    expect(sent('POST', '/images/')).toHaveLength(0)
+  })
+
+  it('recusa imagem pequena demais e arquivo que não abre como imagem', async () => {
+    stubImages(300, 200)
+    await start(`/banners/${BANNER_ID}`)
+    await screen.findAllByRole('button', { name: 'Selecionar imagem' })
+    fireEvent.change(desktopInput(), { target: { files: [fileOf('mini.jpg', 'image/jpeg')] } })
+    expect(await screen.findByText(/pequena demais \(300×200 px\)/)).toBeInTheDocument()
+    stubImages(0, 0)
+    fireEvent.change(desktopInput(), { target: { files: [fileOf('falso.jpg', 'image/jpeg')] } })
+    expect(await screen.findByText(/não é uma imagem válida/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviar imagem para computador' })).toBeDisabled()
+  })
+
+  it('envia com CSRF, texto alternativo antes do arquivo; mostra sucesso e a nova imagem', async () => {
+    stubImages()
+    routes[`GET /v1/admin/banners/${BANNER_ID}`] = () => ({
+      status: 200,
+      body: { data: banner({ imageAlt: 'Foto de teste' }) },
+    })
+    routes[`POST /v1/admin/banners/${BANNER_ID}/images/desktop`] = () => ({
+      status: 200,
+      body: {
+        data: banner({
+          imageAlt: 'Foto de teste',
+          desktopImage: { url: 'http://fotos.teste/nova.webp', storageKey: 'banners/n.webp' },
+        }),
+      },
+    })
+    await start(`/banners/${BANNER_ID}`)
+    await screen.findAllByRole('button', { name: 'Selecionar imagem' })
+    fireEvent.change(desktopInput(), { target: { files: [fileOf('foto.jpg', 'image/jpeg')] } })
+    const send = await screen.findByRole('button', { name: 'Enviar imagem para computador' })
+    await waitFor(() => expect(send).toBeEnabled())
+    await act(async () => fireEvent.click(send))
+    await waitFor(() => expect(sent('POST', '/images/desktop')).toHaveLength(1))
+    const call = sent('POST', '/images/desktop')[0]!
+    expect(headerOf(call, 'x-csrf-token')).toBe(CSRF)
+    const form = call.init.body as FormData
+    expect([...form.keys()]).toEqual(['alt', 'file'])
+    expect((form.get('file') as File).name).toBe('foto.jpg')
+    expect(await screen.findByText('Imagem para computador enviada.')).toBeInTheDocument()
+    expect(document.querySelector('img[src="http://fotos.teste/nova.webp"]')).not.toBeNull()
+    // Seleção limpa; o rótulo passa a oferecer substituição.
+    expect(screen.getByLabelText('Substituir imagem para computador')).toBeInTheDocument()
+    expect(screen.queryByAltText(/ainda não enviada/)).not.toBeInTheDocument()
+  })
+
+  it('sem texto alternativo: aviso claro e nada é enviado', async () => {
+    stubImages()
+    await start(`/banners/${BANNER_ID}`)
+    await screen.findAllByRole('button', { name: 'Selecionar imagem' })
+    fireEvent.change(desktopInput(), { target: { files: [fileOf('foto.jpg', 'image/jpeg')] } })
+    expect(
+      await screen.findByText(/Antes de enviar, preencha o “Texto alternativo/),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar imagem para computador' }))
+    expect(await screen.findByText(/Preencha o texto alternativo/)).toBeInTheDocument()
+    expect(sent('POST', '/images/')).toHaveLength(0)
+  })
+
+  it('erro da API aparece na tela e a seleção continua para tentar de novo', async () => {
+    stubImages()
+    routes[`GET /v1/admin/banners/${BANNER_ID}`] = () => ({
+      status: 200,
+      body: { data: banner({ imageAlt: 'Foto' }) },
+    })
+    routes[`POST /v1/admin/banners/${BANNER_ID}/images/desktop`] = () => ({
+      status: 400,
+      body: {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'O conteúdo do arquivo não corresponde à extensão.',
+        },
+      },
+    })
+    await start(`/banners/${BANNER_ID}`)
+    await screen.findAllByRole('button', { name: 'Selecionar imagem' })
+    fireEvent.change(desktopInput(), { target: { files: [fileOf('foto.png', 'image/png')] } })
+    const send = await screen.findByRole('button', { name: 'Enviar imagem para computador' })
+    await waitFor(() => expect(send).toBeEnabled())
+    await act(async () => fireEvent.click(send))
+    expect(await screen.findByText(/não corresponde à extensão/)).toBeInTheDocument()
+    expect(screen.getByAltText(/ainda não enviada/)).toBeInTheDocument()
+  })
+
+  it('substituir e remover seguem as regras: publicado só troca a imagem principal', async () => {
+    stubImages()
+    const published = banner({
+      status: 'published',
+      live: true,
+      imageAlt: 'Foto',
+      desktopImage: { url: 'http://fotos.teste/d.webp', storageKey: 'banners/d.webp' },
+      mobileImage: { url: 'http://fotos.teste/m.webp', storageKey: 'banners/m.webp' },
+    })
+    routes[`GET /v1/admin/banners/${BANNER_ID}`] = () => ({
+      status: 200,
+      body: { data: published },
+    })
+    routes[`DELETE /v1/admin/banners/${BANNER_ID}/images/mobile`] = () => ({
+      status: 200,
+      body: { data: { ...published, mobileImage: null } },
+    })
+    await start(`/banners/${BANNER_ID}`)
+    expect(await screen.findByLabelText('Substituir imagem para computador')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Remover imagem para computador' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/pode ser substituída, mas não removida/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remover imagem para celular' }))
+    const dialog = await screen.findByRole('dialog')
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Remover' })))
+    expect(await screen.findByText('Imagem para celular removida.')).toBeInTheDocument()
+    expect(headerOf(sent('DELETE', '/images/mobile')[0]!, 'x-csrf-token')).toBe(CSRF)
+  })
+
+  it('VIEWER não vê seletor nem campo de arquivo (a API também recusa)', async () => {
+    stubImages()
+    await start(`/banners/${BANNER_ID}`, 'VIEWER')
+    await screen.findByRole('heading', { name: 'Home teste' })
+    expect(screen.queryByRole('button', { name: 'Selecionar imagem' })).not.toBeInTheDocument()
+    expect(document.querySelector('input[type=file]')).toBeNull()
+  })
+})

@@ -9,7 +9,7 @@ import {
   type BannerImageSlot,
   type BannerPlacement,
 } from '@dona-linna/shared'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useAuth } from '../../auth/context'
 import { Modal } from '../../components/overlay'
 import { useConfirm, useNotice } from '../../components/overlay-hooks'
@@ -38,7 +38,8 @@ import {
 } from '../../lib/commercial'
 import { dateTime } from '../../lib/format'
 import { fieldErrors } from '../../lib/forms'
-import { UPLOAD_RULES, precheck } from '../../lib/upload'
+import { ImageFilePicker } from '../../components/ImageFilePicker'
+import { releasePicked, type PickedImage } from '../../lib/image-pick'
 import { errorMessage, useLoad } from '../../lib/useLoad'
 
 const StatusBadge = ({ status }: { status: string }) => {
@@ -756,36 +757,32 @@ function BannerImageCard({
   onChange: (b: AdminBanner) => void
 }) {
   const current = slot === 'desktop' ? banner.desktopImage : banner.mobileImage
-  const [file, setFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<string | null>(null)
+  const [picked, setPicked] = useState<PickedImage | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const inputId = useId()
+  const [done, setDone] = useState<string | null>(null)
   const { confirm, element } = useConfirm()
+  const where = slot === 'desktop' ? 'computador' : 'celular'
   const title =
     slot === 'desktop' ? 'Imagem principal (computador) *' : 'Imagem para celular (opcional)'
-  const where = slot === 'desktop' ? 'computador' : 'celular'
   const hint =
     slot === 'desktop'
-      ? 'Formato largo (cerca de 21:9), ao menos 1600 px de largura.'
-      : 'Formato vertical (4:5), ao menos 800 px de largura.'
-
-  function pick(f: File | undefined) {
-    if (preview) URL.revokeObjectURL(preview)
-    setError(f ? precheck(f) : null)
-    setFile(f ?? null)
-    setPreview(f ? URL.createObjectURL(f) : null)
-  }
+      ? 'Formato largo (cerca de 21:9), de preferência com 1600 px de largura ou mais.'
+      : 'Formato vertical (4:5), de preferência com 800 px de largura ou mais. Sem ela, o celular usa a imagem principal.'
+  const altMissing = !alt.trim() && !banner.imageAlt
+  // Desktop de banner publicado não pode ficar vazio (regra da API): só troca.
+  const canRemove = Boolean(current) && !(slot === 'desktop' && banner.status === 'published')
 
   async function upload() {
-    if (!file) return
-    if (!alt.trim() && !banner.imageAlt)
-      return setError('Preencha o texto alternativo (em Conteúdo) antes de enviar.')
+    if (!picked) return
+    if (altMissing) return setError('Preencha o texto alternativo (em Conteúdo) antes de enviar.')
     setBusy(true)
     setError(null)
+    setDone(null)
     const form = new FormData()
+    // O texto vem ANTES do arquivo (a API lê os campos na ordem do envio).
     if (alt.trim()) form.append('alt', alt.trim())
-    form.append('file', file, file.name)
+    form.append('file', picked.file, picked.file.name)
     try {
       const r = await request<{ data: AdminBanner }>(
         'POST',
@@ -793,7 +790,13 @@ function BannerImageCard({
         form,
       )
       onChange(r.data)
-      pick(undefined)
+      releasePicked(picked)
+      setPicked(null)
+      setDone(
+        r.data.status === 'published'
+          ? `Imagem para ${where} enviada. A loja é avisada e atualiza em instantes.`
+          : `Imagem para ${where} enviada.`,
+      )
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -804,48 +807,69 @@ function BannerImageCard({
   return (
     <Card title={title}>
       {element}
-      <div className="flex flex-col gap-3">
-        {current?.url ? (
-          <img
-            src={current.url}
-            alt={banner.imageAlt ?? ''}
-            className={`rounded-control object-cover ${slot === 'desktop' ? 'aspect-[21/9] w-full' : 'aspect-[4/5] w-40'}`}
-          />
-        ) : (
-          <p className="text-sm text-muted">Nenhuma imagem enviada.</p>
-        )}
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-medium text-ink">Imagem atual</p>
+          {current?.url ? (
+            <img
+              src={current.url}
+              alt={banner.imageAlt ?? ''}
+              className={`rounded-control border border-line object-cover ${slot === 'desktop' ? 'aspect-[21/9] w-full' : 'aspect-[4/5] w-40'}`}
+            />
+          ) : (
+            <p className="rounded-control bg-cream px-3 py-4 text-sm text-muted">
+              Nenhuma imagem enviada.
+            </p>
+          )}
+        </div>
         {canWrite && (
           <>
-            <label htmlFor={inputId} className="text-xs font-medium text-ink">
-              Arquivo da imagem para {where}
-            </label>
-            <input
-              id={inputId}
-              type="file"
-              accept={UPLOAD_RULES.accept}
-              onChange={(e) => pick(e.target.files?.[0])}
-              className="text-sm"
+            <ImageFilePicker
+              label={current ? `Substituir imagem para ${where}` : `Imagem para ${where}`}
+              hint={hint}
+              minWidth={slot === 'desktop' ? 1600 : 800}
+              disabled={busy}
+              value={picked}
+              onChange={(p, err) => {
+                setPicked(p)
+                setError(err)
+                setDone(null)
+              }}
             />
-            <p className="text-xs text-muted">{hint} JPG, PNG, WebP ou AVIF até 10 MB.</p>
-            {preview && (
-              <img
-                src={preview}
-                alt="Pré-visualização do arquivo escolhido"
-                className="aspect-video w-48 rounded-control object-cover"
-              />
+            {picked && altMissing && (
+              <p className="text-sm text-warning">
+                Antes de enviar, preencha o “Texto alternativo da imagem” em Conteúdo.
+              </p>
             )}
             {error && <Alert tone="danger" title={error} />}
-            <div className="flex gap-2">
-              <Button onClick={upload} disabled={busy || !file}>
+            {busy && (
+              <p role="status" className="text-sm text-muted">
+                Enviando e otimizando a imagem…
+              </p>
+            )}
+            {done && (
+              <p role="status" className="text-sm font-medium text-success">
+                {done}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={upload} disabled={busy || !picked}>
+                {busy && (
+                  <span
+                    aria-hidden="true"
+                    className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                  />
+                )}
                 {busy ? 'Enviando…' : `Enviar imagem para ${where}`}
               </Button>
-              {current && !(slot === 'desktop' && banner.status === 'published') && (
+              {canRemove && (
                 <Button
                   variant="ghost"
+                  disabled={busy}
                   onClick={() =>
                     confirm({
                       title: 'Remover imagem',
-                      message: <p>A imagem será removida deste banner.</p>,
+                      message: <p>A imagem para {where} será removida deste banner.</p>,
                       confirmLabel: 'Remover',
                       tone: 'danger',
                       action: async () => {
@@ -854,6 +878,7 @@ function BannerImageCard({
                           `/v1/admin/banners/${banner.id}/images/${slot}`,
                         )
                         onChange(r.data)
+                        setDone(`Imagem para ${where} removida.`)
                       },
                     })
                   }
@@ -862,6 +887,11 @@ function BannerImageCard({
                 </Button>
               )}
             </div>
+            {current && slot === 'desktop' && banner.status === 'published' && (
+              <p className="text-xs text-muted">
+                Banner publicado: a imagem principal pode ser substituída, mas não removida.
+              </p>
+            )}
           </>
         )}
       </div>

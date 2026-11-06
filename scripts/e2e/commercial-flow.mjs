@@ -77,6 +77,15 @@ function check(cond, msg) {
   if (!cond) throw new Error(`FALHOU: ${msg}`)
   console.log(`  ✔ ${msg}`)
 }
+/** Clica em "Selecionar imagem" e responde ao seletor NATIVO aberto pelo navegador. */
+async function chooseFile(index, file) {
+  const [chooser] = await Promise.all([
+    admin.waitForEvent('filechooser'),
+    admin.getByRole('button', { name: 'Selecionar imagem' }).nth(index).click(),
+  ])
+  await chooser.setFiles(file)
+  await admin.getByAltText('Pré-visualização da imagem selecionada (ainda não enviada)').waitFor()
+}
 async function confirmDialog(button) {
   await admin.getByRole('dialog').getByRole('button', { name: button, exact: true }).click()
 }
@@ -127,19 +136,14 @@ try {
   await admin.getByLabel(/Texto alternativo da imagem/).fill('Imagem de teste do banner (E2E)')
   await admin.getByRole('button', { name: 'Salvar alterações' }).click()
   await admin.getByText('Banner salvo.').waitFor()
-  await admin
-    .getByLabel('Arquivo da imagem para computador')
-    .setInputFiles({ name: 'desktop.jpg', mimeType: 'image/jpeg', buffer: desktopImg })
+  // Como uma pessoa faria: botão visível → seletor nativo de arquivos do sistema.
+  await chooseFile(0, { name: 'desktop.jpg', mimeType: 'image/jpeg', buffer: desktopImg })
   await admin.getByRole('button', { name: 'Enviar imagem para computador' }).click()
-  await admin.locator('img[alt="Imagem de teste do banner (E2E)"]').first().waitFor()
-  await admin
-    .getByLabel('Arquivo da imagem para celular')
-    .setInputFiles({ name: 'mobile.jpg', mimeType: 'image/jpeg', buffer: mobileImg })
+  await admin.getByText('Imagem para computador enviada.').waitFor()
+  await chooseFile(1, { name: 'mobile.jpg', mimeType: 'image/jpeg', buffer: mobileImg })
   await admin.getByRole('button', { name: 'Enviar imagem para celular' }).click()
-  await admin.waitForFunction(
-    () => document.querySelectorAll('img[alt="Imagem de teste do banner (E2E)"]').length >= 3,
-  )
-  check(true, 'imagens enviadas; chaves geradas pelo servidor')
+  await admin.getByText('Imagem para celular enviada.').waitFor()
+  check(true, 'imagens escolhidas pelo seletor nativo e enviadas; chaves geradas pelo servidor')
 
   console.log('3. Pré-visualização (computador e celular) e rascunho fora da loja')
   await admin.getByRole('button', { name: 'Celular', exact: true }).click()

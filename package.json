@@ -37,7 +37,8 @@
     "admin:create": "node scripts/check-db-env.mjs && pnpm --filter @dona-linna/api admin:create",
     "e2e": "node scripts/e2e/catalog-flow.mjs",
     "e2e:seed": "node scripts/e2e/seed-vitrine-teste.mjs",
-    "e2e:commercial": "node scripts/e2e/commercial-flow.mjs"
+    "e2e:commercial": "node scripts/e2e/commercial-flow.mjs",
+    "e2e:banner-upload": "node scripts/e2e/banner-upload.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

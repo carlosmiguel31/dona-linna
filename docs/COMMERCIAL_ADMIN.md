@@ -46,6 +46,11 @@ CSRF e origem do painel, é validada com Zod e auditada (`admin_audit_logs`).
   mais recente, id. Máximo de 5 por posição.
 - Imagens: computador até 2400 px, celular até 1200 px, convertidas para WebP pelo servidor
   (mesmo armazenamento das fotos, inclusive o local). O navegador nunca escolhe o caminho.
+- Envio no painel (correção 03.1): botão "Selecionar imagem" (seletor do sistema) ou arrastar
+  e soltar; mostra nome, tamanho, dimensões e prévia; recusa no navegador formato, mais de
+  10 MB, arquivo vazio, menor lado abaixo de 400 px ou arquivo que não abre como imagem; o
+  botão "Enviar" só habilita com arquivo válido. Aceita `.jpg`, `.jpeg`, `.jfif` (Windows),
+  `.png`, `.webp` e `.avif`; a API confere a assinatura real do arquivo.
 - Texto (título, subtítulo, botão) é sempre texto: React escapa, nada vira HTML.
 - Carrossel sem rotação automática: botões anterior/próximo, indicadores, anúncio para leitor
   de tela. Sem banners, a home mostra o destaque editorial com bolsas reais.
@@ -112,4 +117,5 @@ páginas institucionais publicadas.
 - Integração (PostgreSQL real): `commercial.test.ts` e `migration-03.test.ts`.
 - E2E no navegador: `pnpm e2e:commercial` (login → banner → pré-visualização → publicar → home
   computador/celular → alterar → conferir → retirar → conferir → sair). Só com a API ligada ao
-  `donalinna_test`.
+  `donalinna_test`. `pnpm e2e:banner-upload` cobre o upload pelo seletor nativo (JPG, PNG,
+  WebP, substituição, recusas, publicação e home no computador e no celular).

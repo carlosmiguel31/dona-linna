@@ -26,6 +26,7 @@ type Detected = 'jpeg' | 'png' | 'webp' | 'avif'
 const EXTENSIONS: Record<string, Detected> = {
   jpg: 'jpeg',
   jpeg: 'jpeg',
+  jfif: 'jpeg', // extensão usada pelo Windows para JPEG; o conteúdo é conferido pela assinatura
   png: 'png',
   webp: 'webp',
   avif: 'avif',
