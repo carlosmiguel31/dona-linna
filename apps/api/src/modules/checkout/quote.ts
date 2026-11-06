@@ -13,6 +13,8 @@ import type { FastifyInstance } from 'fastify'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import { AppError } from '../../lib/app-error.js'
 import type { AssetUrlBuilder } from '../catalog/serializers.js'
+import type { PackItem } from '../shipping/packaging.js'
+import type { ShippingService } from '../shipping/service.js'
 
 /**
  * Cotação da sacola (Rodada 04) — SEM EFEITOS COMERCIAIS.
@@ -43,6 +45,11 @@ function loadProducts(prisma: PrismaClient, slugs: string[]) {
           model: true,
           priceCents: true,
           status: true,
+          // Peso e medidas da bolsa embalada: conferem a modalidade de frete escolhida.
+          weightG: true,
+          heightMm: true,
+          widthMm: true,
+          lengthMm: true,
           inventory: { select: { onHand: true, reserved: true } },
         },
       },
@@ -91,6 +98,7 @@ export async function buildQuote(
   assetUrl: AssetUrlBuilder,
   req: QuoteRequest,
   now = new Date(),
+  shipping: ShippingService | null = null,
 ): Promise<QuoteResponse> {
   const skus = new Set<string>()
   for (const i of req.items) {
@@ -105,6 +113,7 @@ export async function buildQuote(
   const bySlug = new Map<string, ProductRow>(products.map((p) => [p.slug, p]))
   const warnings: string[] = []
   const couponLines: CouponLine[] = []
+  const packItems: PackItem[] = []
 
   const lines = req.items.map((item): QuoteLine => {
     const product = bySlug.get(item.productSlug)
@@ -151,6 +160,16 @@ export async function buildQuote(
 
     const ok = status === 'ok'
     if (ok)
+      packItems.push({
+        sku: variant.sku,
+        quantity: item.quantity,
+        weightG: variant.weightG,
+        heightMm: variant.heightMm,
+        widthMm: variant.widthMm,
+        lengthMm: variant.lengthMm,
+        unitPriceCents: unit,
+      })
+    if (ok)
       couponLines.push({
         productId: product.id,
         collectionIds: product.collections.map((c) => c.collectionId),
@@ -188,6 +207,28 @@ export async function buildQuote(
   let coupon: QuoteCoupon | null = null
   if (req.couponCode) coupon = await previewCoupon(prisma, req.couponCode, couponLines, now)
   const discountCents = coupon?.status === 'applied' ? coupon.discountCents : 0
+  const totalBeforeShippingCents = Math.max(0, subtotalCents - discountCents)
+
+  // Frete: só entra no total com vale assinado válido para ESTA sacola, CEP e origem.
+  let shippingState: QuoteResponse['shipping'] = { status: 'not_selected' }
+  if (req.shipping) {
+    shippingState = shipping
+      ? shipping.verify(
+          req.shipping,
+          req.items.map((i) => ({ productSlug: i.productSlug, sku: i.sku, quantity: i.quantity })),
+          readyForCheckout ? packItems : null,
+        )
+      : {
+          status: 'invalid',
+          reason: 'unavailable',
+          message: 'O cálculo de frete está indisponível no momento.',
+        }
+    if (shippingState.status === 'invalid') warnings.push(shippingState.message)
+  }
+  const totalEstimatedCents =
+    shippingState.status === 'selected' && readyForCheckout
+      ? totalBeforeShippingCents + shippingState.option.priceCents
+      : null
 
   return {
     lines,
@@ -195,9 +236,10 @@ export async function buildQuote(
     subtotalCents,
     coupon,
     discountCents,
-    totalBeforeShippingCents: Math.max(0, subtotalCents - discountCents),
+    totalBeforeShippingCents,
     readyForCheckout,
-    shipping: { status: 'pending_integration' },
+    shipping: shippingState,
+    totalEstimatedCents,
     payment: { status: 'pending_integration' },
     canPlaceOrder: false,
     warnings: [...new Set(warnings)],
@@ -287,7 +329,12 @@ async function previewCoupon(
 
 export async function checkoutRoutes(
   app: FastifyInstance,
-  opts: { prisma: PrismaClient; assetUrl: AssetUrlBuilder; rateLimitPerMinute: number },
+  opts: {
+    prisma: PrismaClient
+    assetUrl: AssetUrlBuilder
+    rateLimitPerMinute: number
+    shipping: ShippingService | null
+  },
 ) {
   app.post(
     '/v1/store/checkout/quote',
@@ -299,7 +346,7 @@ export async function checkoutRoutes(
       // Antes de validar: respostas de erro também não podem ficar em cache.
       reply.header('cache-control', 'no-store')
       const body = quoteRequestSchema.parse(request.body ?? {})
-      return { data: await buildQuote(opts.prisma, opts.assetUrl, body) }
+      return { data: await buildQuote(opts.prisma, opts.assetUrl, body, new Date(), opts.shipping) }
     },
   )
 }

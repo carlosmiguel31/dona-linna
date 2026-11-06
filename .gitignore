@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Fotos do armazenamento local (desenvolvimento)
 .storage/
+
+# Tokens locais de integrações (Melhor Envio etc.)
+.secrets/

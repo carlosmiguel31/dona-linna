@@ -17,6 +17,8 @@ import { IMAGE_LIMITS } from '../media/images.js'
 import { adminBannerRoutes } from '../commercial/banners.js'
 import { adminCampaignRoutes, adminCouponRoutes } from '../commercial/campaigns-coupons.js'
 import { adminSettingsRoutes } from '../commercial/settings-pages.js'
+import { adminShippingRoutes } from '../shipping/routes.js'
+import type { ShippingService } from '../shipping/service.js'
 import { listAdmins, updateAdmin } from './admins.js'
 import { audit, requestContext } from './audit.js'
 import {
@@ -57,6 +59,8 @@ const idParams = z.object({ id: z.uuid() }).strict()
 
 export type AdminRoutesConfig = AuthConfig & {
   catalog: Omit<AdminCatalogDeps, keyof AuthConfig>
+  /** Rodada 05: estado do frete (somente leitura, OWNER). */
+  shipping?: ShippingService
 }
 
 /**
@@ -90,6 +94,7 @@ export async function adminRoutes(app: FastifyInstance, cfg: AdminRoutesConfig) 
   await adminCampaignRoutes(app, catalogDeps)
   await adminCouponRoutes(app, catalogDeps)
   await adminSettingsRoutes(app, catalogDeps)
+  if (cfg.shipping) adminShippingRoutes(app, cfg.shipping, [session, can('settings:write')])
 
   function sessionInfo(s: ValidSession, token: string): AdminSessionInfo {
     return {

@@ -12,6 +12,8 @@ import { registerErrorHandling } from './plugins/errors.js'
 import { adminRoutes } from './modules/auth/routes.js'
 import { catalogRoutes } from './modules/catalog/routes.js'
 import { checkoutRoutes } from './modules/checkout/quote.js'
+import { shippingPublicRoutes } from './modules/shipping/routes.js'
+import { createShippingService } from './modules/shipping/service.js'
 import { commercialPublicRoutes } from './modules/commercial/public.js'
 import { createAssetUrlBuilder } from './modules/catalog/serializers.js'
 import { assetsBaseUrlFor, createStorage } from './modules/media/factory.js'
@@ -28,6 +30,9 @@ export type AppDeps = {
   /** Somente testes: substitui o armazenamento de imagens e o fetch do aviso ao storefront. */
   storage?: StorageDriver
   fetchImpl?: typeof fetch
+  /** Somente testes: fetch simulado do Melhor Envio (nunca rede real em testes). */
+  shippingFetch?: typeof fetch
+  shippingSleep?: (ms: number) => Promise<void>
 }
 
 export async function buildApp({
@@ -36,6 +41,8 @@ export async function buildApp({
   logStream,
   storage: storageOverride,
   fetchImpl,
+  shippingFetch,
+  shippingSleep,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: buildLoggerOptions(env, logStream),
@@ -74,7 +81,7 @@ export async function buildApp({
   app.get('/', async () => ({
     name: `${BRAND.name} API`,
     catalogScope: CATALOG_SCOPE,
-    round: '04-cart-checkout',
+    round: '05-shipping',
   }))
 
   const storage = storageOverride ?? createStorage(env)
@@ -90,10 +97,22 @@ export async function buildApp({
   if (storage.kind === 'local') await app.register(localMediaRoutes, { storage })
   await app.register(catalogRoutes, { prisma: db.prisma, assetsBaseUrl })
   await app.register(commercialPublicRoutes, { prisma: db.prisma, assetsBaseUrl })
+  const shipping = createShippingService({
+    env,
+    prisma: db.prisma,
+    log: app.log,
+    ...(shippingFetch ? { fetchImpl: shippingFetch } : {}),
+    ...(shippingSleep ? { sleep: shippingSleep } : {}),
+  })
   await app.register(checkoutRoutes, {
     prisma: db.prisma,
     assetUrl: createAssetUrlBuilder(assetsBaseUrl),
     rateLimitPerMinute: env.CHECKOUT_QUOTE_RATE_LIMIT_PER_MINUTE,
+    shipping,
+  })
+  await app.register(shippingPublicRoutes, {
+    shipping,
+    rateLimitPerMinute: env.SHIPPING_QUOTE_RATE_LIMIT_PER_MINUTE,
   })
   // Plugin encapsulado: hooks de no-store e verificação de origem valem só para /v1/admin/*.
   await app.register(adminRoutes, {
@@ -107,6 +126,7 @@ export async function buildApp({
     secureCookies: env.NODE_ENV === 'production',
     loginRateLimitPerMinute: env.ADMIN_LOGIN_RATE_LIMIT_PER_MINUTE,
     catalog: { storage, assetUrl: createAssetUrlBuilder(assetsBaseUrl), notify },
+    shipping,
   })
 
   app.addHook('onClose', async () => {

@@ -95,6 +95,79 @@ const envSchema = z
       .optional()
       .transform((v) => (v ? v : undefined))
       .pipe(z.string().min(32, 'REVALIDATE_SECRET deve ter ao menos 32 caracteres').optional()),
+    // --- Frete (Rodada 05). Tudo só no servidor; nada disso vai para NEXT_PUBLIC_*. ---
+    /**
+     * Ambiente do Melhor Envio. Os endereços são FIXOS no código (sem URL configurável):
+     * sandbox (padrão) ou production (só quando escolhido explicitamente).
+     * fake = provedor simulado, permitido apenas com banco *_test (E2E); nunca em produção.
+     */
+    MELHOR_ENVIO_ENV: z.enum(['sandbox', 'production', 'fake']).default('sandbox'),
+    /** Arquivo local com os tokens (fora do Git). Gerencie com `pnpm melhorenvio:token`. */
+    MELHOR_ENVIO_TOKEN_FILE: z.string().default('.secrets/melhor-envio.json'),
+    /** Alternativa simples ao arquivo (sem renovação automática). */
+    MELHOR_ENVIO_ACCESS_TOKEN: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.trim() : undefined)),
+    /** Credenciais do aplicativo, só para renovar o token (refresh_token). */
+    MELHOR_ENVIO_CLIENT_ID: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.trim() : undefined)),
+    MELHOR_ENVIO_CLIENT_SECRET: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.trim() : undefined)),
+    /** User-Agent exigido pelo Melhor Envio: "Aplicação (e-mail técnico)". */
+    MELHOR_ENVIO_APP_NAME: z.string().trim().min(2).max(60).default('Dona Linna Loja'),
+    MELHOR_ENVIO_CONTACT_EMAIL: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.trim() : undefined))
+      .pipe(z.email('MELHOR_ENVIO_CONTACT_EMAIL inválido').optional()),
+    MELHOR_ENVIO_TIMEOUT_MS: z.coerce.number().int().min(1000).max(15000).default(5000),
+    /** Ids de serviços aceitos (ex.: "1,2"). Vazio = os ativos na conta do Melhor Envio. */
+    MELHOR_ENVIO_SERVICES: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.string().regex(/^\d{1,6}$/, 'MELHOR_ENVIO_SERVICES: use ids numéricos'))),
+    /** Teto de chamadas ao Melhor Envio por minuto (o provedor limita 250/min por conta). */
+    MELHOR_ENVIO_MAX_CALLS_PER_MINUTE: z.coerce.number().int().min(1).max(240).default(120),
+    /** CEP do local REAL de postagem da Dona Linna. Sem ele, não há cotação de frete. */
+    SHIPPING_ORIGIN_CEP: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.replace(/\D/g, '') : undefined))
+      .pipe(
+        z
+          .string()
+          .regex(/^\d{8}$/, 'SHIPPING_ORIGIN_CEP deve ter 8 dígitos')
+          .refine((v) => !/^(\d)\1{7}$/.test(v), 'SHIPPING_ORIGIN_CEP inválido')
+          .optional(),
+      ),
+    /** Segredo para assinar a modalidade escolhida (vale de seleção). Mínimo 32 caracteres. */
+    SHIPPING_QUOTE_SECRET: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v : undefined))
+      .pipe(z.string().min(32, 'SHIPPING_QUOTE_SECRET deve ter ao menos 32 caracteres').optional()),
+    /**
+     * Embalagem: single_unit_only (padrão seguro: só cota 1 bolsa) ou one_volume_per_unit
+     * (cada bolsa embalada é um volume; ligar só após validar no Sandbox). docs/SHIPPING.md.
+     */
+    SHIPPING_PACKING_STRATEGY: z
+      .enum(['single_unit_only', 'one_volume_per_unit'])
+      .default('single_unit_only'),
+    /** Validade da cotação/seleção (segundos). */
+    SHIPPING_QUOTE_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(900),
+    /** Cotações de frete por IP por minuto (rota pública). */
+    SHIPPING_QUOTE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(10),
     /** Atrás de proxy reverso (Cloudflare, Nginx) precisa ser true para obter o IP real. */
     TRUST_PROXY: z
       .enum(['true', 'false'])
@@ -144,6 +217,29 @@ const envSchema = z
         code: 'custom',
         path: ['ADMIN_SESSION_IDLE_MINUTES'],
         message: 'não pode ser maior que a expiração absoluta',
+      })
+    }
+    if (env.MELHOR_ENVIO_ENV === 'fake') {
+      const db = (() => {
+        try {
+          return new URL(env.DATABASE_URL).pathname.replace(/^\//, '')
+        } catch {
+          return ''
+        }
+      })()
+      if (env.NODE_ENV === 'production' || (env.NODE_ENV !== 'test' && !db.endsWith('_test'))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MELHOR_ENVIO_ENV'],
+          message: 'provedor simulado (fake) só é permitido em testes com banco *_test',
+        })
+      }
+    }
+    if (Boolean(env.MELHOR_ENVIO_CLIENT_ID) !== Boolean(env.MELHOR_ENVIO_CLIENT_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MELHOR_ENVIO_CLIENT_SECRET'],
+        message: 'defina MELHOR_ENVIO_CLIENT_ID e MELHOR_ENVIO_CLIENT_SECRET juntos',
       })
     }
     if (env.NODE_ENV === 'production') {

@@ -118,7 +118,8 @@ describe('cotação da sacola', () => {
       totalBeforeShippingCents: 108960,
       readyForCheckout: true,
       canPlaceOrder: false,
-      shipping: { status: 'pending_integration' },
+      shipping: { status: 'not_selected' },
+      totalEstimatedCents: null,
       payment: { status: 'pending_integration' },
       coupon: null,
     })

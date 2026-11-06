@@ -34,7 +34,7 @@ export async function testApp(
   db: Database,
   extra: Record<string, string> = {},
   logStream?: { write(l: string): void },
-  overrides: Pick<AppDeps, 'storage' | 'fetchImpl'> = {},
+  overrides: Pick<AppDeps, 'storage' | 'fetchImpl' | 'shippingFetch' | 'shippingSleep'> = {},
 ) {
   return buildApp({
     env: testEnv(extra),

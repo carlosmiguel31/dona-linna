@@ -24,6 +24,11 @@ function walk(dir) {
     const rel = relative(root, full)
     const st = statSync(full)
     if (st.isDirectory()) {
+      // Pasta local de tokens (ex.: Melhor Envio): nunca versionar nem entregar.
+      if (entry === '.secrets') {
+        problems.push(`${rel}/: pasta de tokens locais (não deve ser versionada nem entregue)`)
+        continue
+      }
       walk(full)
       continue
     }
