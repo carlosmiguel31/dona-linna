@@ -66,6 +66,8 @@ Banco, migrations e testes de integração no Windows: [`docs/LOCAL_DATABASE.md`
 | `GET /v1/store/pages/:key` | Página institucional publicada (404 se rascunho) |
 | `GET /v1/store/campaigns/:slug` | Campanha ativa e no período (404 fora disso); `/products` lista as bolsas |
 
+| `POST /v1/store/checkout/quote` | Cotação da sacola (preços, estoque e prévia de cupom do servidor; sem gravar nada; limite por IP) |
+
 Respostas: `{ data }` ou `{ data, pagination }`; erros: `{ error: { code, message, requestId } }`.
 
 ## API administrativa (sessão por cookie + CSRF)
@@ -103,12 +105,14 @@ Guia: [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md). Segurança: `docs/SECURITY
 | `pnpm e2e`               | Fluxo painel → vitrine no navegador (idem)                |
 | `pnpm e2e:commercial`    | Fluxo de banner painel → home no navegador (idem)         |
 | `pnpm e2e:banner-upload` | Upload de imagens de banner pelo seletor nativo (idem)    |
+| `pnpm e2e:cart`          | Sacola e checkout no navegador, sem pedido (idem)         |
 
 ## Documentação
 
 Comece por [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md). Vitrine:
 [`docs/STOREFRONT.md`](docs/STOREFRONT.md). Administração comercial:
-[`docs/COMMERCIAL_ADMIN.md`](docs/COMMERCIAL_ADMIN.md). Decisões estão em
+[`docs/COMMERCIAL_ADMIN.md`](docs/COMMERCIAL_ADMIN.md). Sacola e checkout:
+[`docs/CHECKOUT.md`](docs/CHECKOUT.md). Decisões estão em
 [`docs/DECISIONS.md`](docs/DECISIONS.md) e o plano de rodadas em
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
 

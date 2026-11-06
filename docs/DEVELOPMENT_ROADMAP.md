@@ -81,7 +81,15 @@ Critérios de aceite:
 - [x] E2E painel → home no navegador (computador e celular)
 - Pendente (Dona Linna): textos oficiais das páginas, dados legais e contatos reais.
 
-## Rodada seguinte — Carrinho, estoque e pedidos
+## Rodada 04 — Sacola e checkout preparado (entregue, aguardando homologação)
+
+- [x] Sacola persistente no navegador, sincronizada entre abas, sem login
+- [x] Cotação no servidor (preços, estoque, prévia de cupom) sem efeitos comerciais
+- [x] Checkout em 3 etapas, sem finalização; dados pessoais só na memória da página
+- [x] Contratos de frete e pagamento documentados (docs/CHECKOUT.md)
+- Pendente: frete (Rodada 05), pagamento e pedido transacional (Rodada 06)
+
+## Próximas — Pedidos e estoque transacional
 
 - Carrinho persistente, revalidação de preço no backend, reserva de estoque com expiração.
 - Criação de pedido idempotente; máquina de estados.

@@ -301,3 +301,33 @@ Vários banners viram um carrossel com controles manuais e anúncio acessível; 
 
 `GET /v1/admin/settings` devolve os campos internos como `null` para MANAGER e VIEWER
 (`internalVisible: false`). Credenciais de integrações nunca vão para o banco de configurações.
+
+## D-047 — Sacola no navegador, sem tabela no servidor · Aceita (Rodada 04)
+
+A sacola fica no localStorage (slug, SKU, quantidade, preço visto, código do cupom) e é cotada
+no servidor a cada mudança. Sem migration: não há necessidade de persistir sacola anônima no
+servidor antes de existir pedido. Sincronização entre dispositivos fica fora desta fase.
+
+## D-048 — Quantidade máxima informada só quando o pedido passa do estoque · Aceita (Rodada 04)
+
+Exceção estreita à regra da Rodada 02 de não expor estoque: a cotação devolve `maxQuantity`
+(limitado a 10) apenas quando a quantidade pedida é maior que a disponível, para a pessoa poder
+corrigir. Dentro do disponível, nada sobre estoque é revelado.
+
+## D-049 — Cotação chamada direto pelo navegador (CORS) · Aceita (Rodada 04)
+
+Em vez de proxy no Next, o navegador chama `POST /v1/store/checkout/quote` com
+`credentials: 'omit'`. O limite por IP (`CHECKOUT_QUOTE_RATE_LIMIT_PER_MINUTE`) vale por
+visitante e o endereço da API é público (`NEXT_PUBLIC_API_URL`). Rota POST sem efeitos; as
+rotas GET de catálogo continuam recusando escrita.
+
+## D-050 — Cupom na sacola é prévia e não revela códigos · Aceita (Rodada 04)
+
+Inexistente, inativo e fora do período recebem a mesma mensagem. O desconto é sempre prévia;
+limites de uso dependem do pedido transacional (Rodada 06) e são sinalizados.
+
+## D-051 — Dados pessoais do checkout só na memória da página · Aceita (Rodada 04)
+
+Sem pedido, não há finalidade para guardar ou enviar nome, e-mail, telefone e endereço. Ficam
+no estado do React; recarregar descarta (com aviso). Os mesmos schemas serão usados no servidor
+quando o pedido existir.

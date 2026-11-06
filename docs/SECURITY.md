@@ -174,3 +174,17 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
 - Cupons: sem rota pública; desconto nunca vem do cliente; nada altera estoque.
 - API pública devolve só dados publicados e vigentes; nenhum id de administrador, nota interna
   ou rascunho (teste de integração dedicado).
+
+## 11. Sacola e checkout (Rodada 04)
+
+- Preço, desconto e disponibilidade só da cotação no servidor; campos de valor enviados pelo
+  cliente → 400 (schema estrito). Preço guardado no navegador só gera aviso.
+- Validação: slug e SKU por padrão fechado (sem injeção), quantidade inteira 1–10, até 20
+  itens, cor repetida recusada, corpo até 16 KB, consulta parametrizada (Prisma).
+- Abuso: limite por IP na cotação (429 previsível); respostas `no-store`; erros sem detalhes
+  internos; cupom inexistente/inativo/vencido com resposta única.
+- Sem efeitos comerciais: não reserva, não cria pedido/pagamento, não consome cupom (testado no
+  banco).
+- Privacidade: dados do checkout não saem da página (nem armazenamento, URL, logs ou API);
+  `/sacola` e `/checkout` não indexadas. Nenhum dado de pagamento é tratado.
+- CORS: só origens de `CORS_ORIGINS`; a cotação não usa cookies (`credentials: 'omit'`).

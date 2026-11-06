@@ -38,7 +38,8 @@
     "e2e": "node scripts/e2e/catalog-flow.mjs",
     "e2e:seed": "node scripts/e2e/seed-vitrine-teste.mjs",
     "e2e:commercial": "node scripts/e2e/commercial-flow.mjs",
-    "e2e:banner-upload": "node scripts/e2e/banner-upload.mjs"
+    "e2e:banner-upload": "node scripts/e2e/banner-upload.mjs",
+    "e2e:cart": "node scripts/e2e/cart-checkout.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
