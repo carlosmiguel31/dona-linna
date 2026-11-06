@@ -18,7 +18,16 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ['@dona-linna/shared'],
   // Prefixos das fotos otimizáveis, também conhecidos pelo navegador (componentes cliente).
-  env: { NEXT_PUBLIC_IMAGE_PREFIXES: images.prefixes.join(',') },
+  env: {
+    NEXT_PUBLIC_IMAGE_PREFIXES: images.prefixes.join(','),
+    // Endereço da API usado PELO NAVEGADOR (cotação da sacola). Em produção, defina
+    // NEXT_PUBLIC_API_URL com o endereço público https da API; sem ele, usa API_URL.
+    NEXT_PUBLIC_API_URL: (
+      process.env.NEXT_PUBLIC_API_URL ||
+      process.env.API_URL ||
+      'http://127.0.0.1:3333'
+    ).replace(/\/+$/, ''),
+  },
   images: {
     remotePatterns: images.prefixes.map((p) => new URL(`${p}**`)),
     dangerouslyAllowLocalIP: images.allowLocalIP,

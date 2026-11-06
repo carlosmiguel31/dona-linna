@@ -2,6 +2,7 @@
 
 import type { PublicImage, PublicProductDetail, PublicVariant } from '@dona-linna/shared'
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { AddToBag } from '../cart/AddToBag'
 import { Badge } from '../ui/primitives'
 import { Price } from '../ui/Price'
 import { ProductImage } from './ProductImage'
@@ -137,9 +138,14 @@ export function ProductExperience({
               <Badge tone="danger">Esgotada{selected ? ` nesta cor` : ''}</Badge>
             )}
           </div>
-          <p className="text-sm leading-relaxed text-muted">
-            A compra pelo site ainda não está disponível. Nenhum pedido é feito nesta página.
-          </p>
+          {product.variants.length > 0 && (
+            <AddToBag
+              productSlug={product.slug}
+              productName={product.name}
+              variant={selected}
+              variantLabel={selected ? variantLabel(selected) : null}
+            />
+          )}
         </div>
       </div>
     </div>

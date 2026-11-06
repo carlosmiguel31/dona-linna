@@ -25,7 +25,9 @@ export function buildRobots(config: SiteConfig) {
     return { rules: [{ userAgent: '*', disallow: '/' }] }
   }
   return {
-    rules: [{ userAgent: '*', allow: '/', disallow: ['/carrinho', '/checkout', '/conta'] }],
+    rules: [
+      { userAgent: '*', allow: '/', disallow: ['/sacola', '/carrinho', '/checkout', '/conta'] },
+    ],
     sitemap: `${config.url}/sitemap.xml`,
     host: config.url ?? undefined,
   }

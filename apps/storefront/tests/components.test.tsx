@@ -88,15 +88,15 @@ describe('página de produto', () => {
     expect(selectVariant(p, 'INVALIDO')?.sku).toBe('T-NUDE')
   })
 
-  it('exibe disponibilidade da variação escolhida e não oferece compra', () => {
+  it('exibe disponibilidade da variação escolhida; cor esgotada não vai para a sacola', () => {
     const p = detail()
     render(<ProductDetailView product={p} selected={selectVariant(p, 'T-PRETO')} />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bolsa Teste')
     expect(screen.getByText('Esgotada nesta cor')).toBeInTheDocument()
-    expect(screen.getByText(/compra pelo site ainda não está disponível/)).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: /comprar|carrinho|sacola/i }),
-    ).not.toBeInTheDocument()
+    // Rodada 04: botão real de sacola; desabilitado para cor esgotada. Nada de "comprar agora".
+    expect(screen.getByRole('button', { name: 'Indisponível nesta cor' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /comprar|finalizar/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/não reserva a bolsa/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Preto/ })).toBeChecked()
   })
 })
@@ -125,12 +125,12 @@ describe('paginação', () => {
 })
 
 describe('layout', () => {
-  it('cabeçalho tem navegação, busca e nenhum carrinho', () => {
+  it('cabeçalho tem navegação, busca e acesso à sacola (Rodada 04)', () => {
     render(<Header />)
     const nav = screen.getAllByRole('navigation', { name: /Principal/ })[0]!
     expect(within(nav).getByRole('link', { name: 'Bolsas' })).toHaveAttribute('href', '/bolsas')
     expect(screen.getAllByRole('search').length).toBeGreaterThan(0)
-    expect(screen.queryByText(/carrinho/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId('cart-link')).toHaveAttribute('href', '/sacola')
   })
 
   it('rodapé sinaliza dados legais ainda não fornecidos, sem inventar CNPJ', () => {

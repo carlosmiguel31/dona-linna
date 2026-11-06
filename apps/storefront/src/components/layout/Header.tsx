@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { CartLink } from '../cart/CartLink'
 import { Container } from '../ui/primitives'
 import { MobileMenu } from './MobileMenu'
 import { Wordmark } from './Wordmark'
@@ -81,55 +82,57 @@ export function Header() {
           </ul>
         </nav>
 
-        <div className="hidden w-64 md:block">
-          <SearchForm id="busca-desktop" />
-        </div>
-
-        <MobileMenu
-          summary={
-            <summary className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-ink hover:bg-rose-mist [&::-webkit-details-marker]:hidden">
-              <span className="sr-only">Abrir menu</span>
-              <svg
-                viewBox="0 0 24 24"
-                className="size-6 group-open:hidden"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                aria-hidden="true"
-              >
-                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
-              </svg>
-              <svg
-                viewBox="0 0 24 24"
-                className="hidden size-6 group-open:block"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                aria-hidden="true"
-              >
-                <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-              </svg>
-            </summary>
-          }
-        >
-          <div className="absolute inset-x-0 top-16 border-b border-line bg-cream px-5 pb-6 pt-4 shadow-lift">
-            <SearchForm id="busca-mobile" />
-            <nav aria-label="Principal (celular)" className="mt-4">
-              <ul className="flex flex-col">
-                {NAV_LINKS.map((l) => (
-                  <li key={l.href}>
-                    <Link
-                      href={l.href}
-                      className="flex min-h-12 items-center border-b border-line/60 text-[0.85rem] font-medium uppercase tracking-[0.2em] text-ink"
-                    >
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+        <div className="flex items-center gap-2">
+          <div className="hidden w-64 md:block">
+            <SearchForm id="busca-desktop" />
           </div>
-        </MobileMenu>
+          <CartLink />
+          <MobileMenu
+            summary={
+              <summary className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-ink hover:bg-rose-mist [&::-webkit-details-marker]:hidden">
+                <span className="sr-only">Abrir menu</span>
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-6 group-open:hidden"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  aria-hidden="true"
+                >
+                  <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+                </svg>
+                <svg
+                  viewBox="0 0 24 24"
+                  className="hidden size-6 group-open:block"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  aria-hidden="true"
+                >
+                  <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+                </svg>
+              </summary>
+            }
+          >
+            <div className="absolute inset-x-0 top-16 border-b border-line bg-cream px-5 pb-6 pt-4 shadow-lift">
+              <SearchForm id="busca-mobile" />
+              <nav aria-label="Principal (celular)" className="mt-4">
+                <ul className="flex flex-col">
+                  {NAV_LINKS.map((l) => (
+                    <li key={l.href}>
+                      <Link
+                        href={l.href}
+                        className="flex min-h-12 items-center border-b border-line/60 text-[0.85rem] font-medium uppercase tracking-[0.2em] text-ink"
+                      >
+                        {l.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </div>
+          </MobileMenu>
+        </div>
       </Container>
     </header>
   )

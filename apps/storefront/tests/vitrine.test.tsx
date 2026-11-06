@@ -257,7 +257,7 @@ describe('página da bolsa', () => {
     expect(screen.getByRole('link', { name: 'Noite Teste' })).toBeInTheDocument()
     expect(screen.getByText('Preto, Nude')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(
-      /frete grátis|prazo de entrega|adicionar à sacola|comprar agora/i,
+      /frete grátis|prazo de entrega|comprar agora|finalizar compra|últimas unidades/i,
     )
   })
 })
