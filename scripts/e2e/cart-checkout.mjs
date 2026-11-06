@@ -216,9 +216,16 @@ try {
   )
   await shot(page, 'sacola-com-cupom')
 
+  // Rodada 05: frete automático só para 1 bolsa por envio (embalagem validada); volta a 1.
+  await page
+    .getByRole('button', { name: `Diminuir quantidade de ${BAG.name} (${BAG.color})` })
+    .click()
+  await page.getByText(/Itens \(1 unidade\)/).waitFor()
+  const qc1 = await officialQuote(1, COUPON)
+
   console.log('8. Entrar no checkout')
   await page.getByRole('link', { name: 'Continuar para identificação' }).click()
-  await page.getByRole('heading', { name: 'Identificação' }).waitFor()
+  await page.getByRole('heading', { name: 'Identificação', exact: true }).waitFor()
 
   console.log('9. Identificação e endereço (dados fictícios de teste)')
   await page.getByRole('button', { name: 'Continuar para entrega' }).click()
@@ -232,7 +239,7 @@ try {
   await page.getByLabel('E-mail').fill(FAKE.email)
   await page.getByLabel('Telefone com DDD (opcional)').fill(FAKE.phone)
   await page.getByRole('button', { name: 'Continuar para entrega' }).click()
-  await page.getByRole('heading', { name: 'Entrega' }).waitFor()
+  await page.getByRole('heading', { name: 'Entrega', exact: true }).waitFor()
   await page.getByLabel('CEP').fill('123')
   await page.getByRole('button', { name: 'Continuar para revisão' }).click()
   await page.getByText('CEP deve ter 8 dígitos').waitFor()
@@ -243,22 +250,33 @@ try {
   await page.getByLabel('Bairro').fill(FAKE.district)
   await page.getByLabel('Cidade').fill(FAKE.city)
   await page.getByLabel('UF').selectOption(FAKE.uf)
+  // Rodada 05: a revisão exige modalidade de frete (API de teste com provedor SIMULADO).
+  await page.getByRole('button', { name: 'Calcular frete' }).click()
+  await page
+    .getByRole('radio', { name: /Transportadora Simulada/ })
+    .first()
+    .click()
+  await page.getByTestId('chosen-shipping').waitFor()
   await shot(page, 'checkout-entrega')
   await page.getByRole('button', { name: 'Continuar para revisão' }).click()
-  await page.getByRole('heading', { name: 'Revisão' }).waitFor()
+  await page.getByRole('heading', { name: 'Revisão', exact: true }).waitFor()
 
   console.log('10. Conferir valores e avisos')
   const body = norm(await page.locator('main').innerText())
-  check(body.includes(`2× ${BAG.name} (${BAG.color})`), 'itens e cor na revisão')
+  check(body.includes(`1× ${BAG.name} (${BAG.color})`), 'itens e cor na revisão')
   check(
     body.includes(`${FAKE.street}, ${FAKE.number}`) && body.includes('CEP 01001-000'),
     'endereço resumido',
   )
   check(
-    body.includes(norm(brl(qc.totalBeforeShippingCents))),
+    body.includes(norm(brl(qc1.totalBeforeShippingCents))),
     'total parcial da revisão = servidor',
   )
-  check(/frete ainda não foram calculados/.test(body), 'frete pendente informado')
+  await page.getByTestId('review-shipping').waitFor()
+  check(
+    /simulação de teste/i.test(norm(await page.locator('main').innerText())),
+    'frete da revisão marcado como simulação',
+  )
   check(
     /meios de pagamento ainda serão disponibilizados/.test(body),
     'pagamento pendente informado',
@@ -266,21 +284,21 @@ try {
   check(!/frete grátis|pagamento confirmado|pedido confirmado/i.test(body), 'sem promessas falsas')
   // "Voltar" do navegador percorre as etapas (Revisão → Entrega → Identificação).
   await page.goBack()
-  await page.getByRole('heading', { name: 'Entrega' }).waitFor()
+  await page.getByRole('heading', { name: 'Entrega', exact: true }).waitFor()
   check(
     (await page.getByLabel('Logradouro').inputValue()) === FAKE.street,
     'voltar do navegador: etapa anterior com dados',
   )
   await page.goBack()
-  await page.getByRole('heading', { name: 'Identificação' }).waitFor()
+  await page.getByRole('heading', { name: 'Identificação', exact: true }).waitFor()
   check(
     (await page.getByLabel('Nome completo').inputValue()) === FAKE.name,
     'voltar preserva os dados',
   )
   await page.goForward()
-  await page.getByRole('heading', { name: 'Entrega' }).waitFor()
+  await page.getByRole('heading', { name: 'Entrega', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Continuar para revisão' }).click()
-  await page.getByRole('heading', { name: 'Revisão' }).waitFor()
+  await page.getByRole('heading', { name: 'Revisão', exact: true }).waitFor()
   await shot(page, 'checkout-revisao')
 
   console.log('11. A compra não pode ser concluída')
@@ -294,7 +312,10 @@ try {
     (await page.getByTestId('no-order-notice').innerText()).includes('Nenhum pedido foi criado'),
     'aviso de que nenhum pedido existe',
   )
-  const pii = Object.values(FAKE).filter((v) => v.length > 3)
+  // Rodada 05: só o CEP (necessário ao frete) vai à API e fica na aba; o resto, nunca.
+  const pii = Object.entries(FAKE)
+    .filter(([k, v]) => k !== 'cep' && v.length > 3)
+    .map(([, v]) => v)
   const browserData = await page.evaluate(
     () =>
       JSON.stringify({ ...window.localStorage }) +
@@ -328,7 +349,7 @@ try {
   await phone.getByText(/Itens \(1 unidade\)/).waitFor()
   await shot(phone, 'celular-sacola')
   await phone.getByRole('link', { name: 'Continuar para identificação' }).click()
-  await phone.getByRole('heading', { name: 'Identificação' }).waitFor()
+  await phone.getByRole('heading', { name: 'Identificação', exact: true }).waitFor()
   await shot(phone, 'celular-checkout')
 
   console.log('12. Nada foi criado no banco')

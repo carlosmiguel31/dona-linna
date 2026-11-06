@@ -89,6 +89,13 @@ Critérios de aceite:
 - [x] Contratos de frete e pagamento documentados (docs/CHECKOUT.md)
 - Pendente: frete (Rodada 05), pagamento e pedido transacional (Rodada 06)
 
+## Rodada 05 — Frete com Melhor Envio (entregue, aguardando homologação)
+
+- [x] Cotação por CEP na sacola e no checkout, seleção por vale assinado, total estimado no servidor
+- [x] Tokens só no servidor, host fixo, falhas tratadas, cache curto, limites
+- [x] Embalagem: 1 bolsa por envio (padrão seguro) — pendência: embalagem para 2+ bolsas
+- [ ] Homologação no Sandbox real do Melhor Envio (sem credenciais nesta rodada)
+
 ## Próximas — Pedidos e estoque transacional
 
 - Carrinho persistente, revalidação de preço no backend, reserva de estoque com expiração.

@@ -331,3 +331,32 @@ limites de uso dependem do pedido transacional (Rodada 06) e são sinalizados.
 Sem pedido, não há finalidade para guardar ou enviar nome, e-mail, telefone e endereço. Ficam
 no estado do React; recarregar descarta (com aviso). Os mesmos schemas serão usados no servidor
 quando o pedido existir.
+
+## D-052 — Frete pelo Melhor Envio, cotação por produtos, sem migration · Aceita (Rodada 05)
+
+`POST /api/v2/me/shipment/calculate` (API v2) no modo por produtos, com host fixo por ambiente
+(sandbox padrão; produção só explícita). Configuração e tokens só no servidor (variáveis e
+arquivo local fora do Git); nada no banco nem no painel. docs/SHIPPING.md.
+
+## D-053 — Embalagem: 1 bolsa por envio até haver embalagem validada · Aceita (Rodada 05)
+
+Cada cor já tem medidas da bolsa embalada. Sem embalagem conjunta comprovada, a cotação com 2+
+bolsas é bloqueada (pendência operacional). Modo opcional "um volume por bolsa" descarta
+serviços que juntem volumes; só deve ser ligado após o Sandbox.
+
+## D-054 — Seleção de frete por vale assinado com validade curta · Aceita (Rodada 05)
+
+O navegador devolve só CEP + vale HMAC; preço e prazo nunca vêm do cliente. O vale amarra CEPs,
+itens, quantidades, medidas, preços e serviço; mudou qualquer um ou venceu, deixa de valer.
+O pedido real deverá cotar de novo no provedor antes de cobrar.
+
+## D-055 — CEP e vale do frete no sessionStorage da aba · Aceita (Rodada 05)
+
+Para levar a escolha da sacola ao checkout, só o CEP e o vale ficam na aba (somem ao fechá-la).
+Nome, contato e endereço continuam só na memória da página (D-051).
+
+## D-056 — Provedor simulado só para testes · Aceita (Rodada 05)
+
+`MELHOR_ENVIO_ENV=fake` é recusado em produção e fora de banco `*_test`; as opções vêm marcadas
+como simulação na API e na tela. Testes automatizados usam respostas HTTP simuladas
+determinísticas. Nada disso equivale à homologação no Sandbox real.

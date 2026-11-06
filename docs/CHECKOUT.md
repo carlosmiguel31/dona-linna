@@ -87,7 +87,8 @@ pagamento pendentes).
 
 Contratos em `packages/shared/src/checkout.ts` (tipos, sem implementação):
 
-**Melhor Envio (Rodada 05) — `ShippingProvider.quote(ShippingQuoteRequest)`**
+**Melhor Envio — implementado na Rodada 05: ver [`SHIPPING.md`](SHIPPING.md).** O texto abaixo
+é o planejamento original da Rodada 04.
 
 - CEP de destino validado (`checkoutAddressSchema`); **origem configurada no servidor**
   (nova variável, ex.: `SHIPPING_ORIGIN_CEP`), nunca vinda do navegador.

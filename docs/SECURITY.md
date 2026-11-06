@@ -188,3 +188,17 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
 - Privacidade: dados do checkout não saem da página (nem armazenamento, URL, logs ou API);
   `/sacola` e `/checkout` não indexadas. Nenhum dado de pagamento é tratado.
 - CORS: só origens de `CORS_ORIGINS`; a cotação não usa cookies (`credentials: 'omit'`).
+
+## 12. Frete (Rodada 05)
+
+- Tokens do Melhor Envio só no servidor (arquivo local fora do Git ou variável); nunca em
+  `NEXT_PUBLIC_*`, painel, respostas, logs ou argumentos de terminal. `check:secrets` acusa a
+  pasta `.secrets/` se ela aparecer na entrega.
+- Destinos fixos no código (sandbox/produção, https); sem URL configurável nem redirecionamento
+  seguido (`redirect: 'error'`) — protege contra SSRF.
+- Cliente envia só CEP e itens; peso, medidas, preço, valor declarado e origem vêm do banco e
+  da configuração; campos extras → 400.
+- Frete no total só com vale HMAC íntegro, no prazo e coerente com CEP, origem, itens, medidas
+  e preços (comparação em tempo constante).
+- Limite por IP na rota de frete, teto de chamadas ao provedor, 1 nova tentativa controlada,
+  cache sem dados pessoais. Erros públicos genéricos; nenhum detalhe do provedor exposto.
