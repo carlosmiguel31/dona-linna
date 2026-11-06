@@ -25,6 +25,14 @@
       "types": "./dist/commercial.d.ts",
       "default": "./dist/commercial.js"
     },
+    "./cart": {
+      "types": "./dist/cart.d.ts",
+      "default": "./dist/cart.js"
+    },
+    "./checkout": {
+      "types": "./dist/checkout.d.ts",
+      "default": "./dist/checkout.js"
+    },
     "./links": {
       "types": "./dist/links.d.ts",
       "default": "./dist/links.js"
