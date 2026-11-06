@@ -55,6 +55,8 @@ const envSchema = z
     /** Expiração absoluta da sessão administrativa. */
     ADMIN_SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(24).default(12),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
+    /** Cotações da sacola por IP por minuto (rota pública, sem efeitos; Rodada 04). */
+    CHECKOUT_QUOTE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(30),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     /** URL pública base das imagens (ex.: domínio público do bucket R2). Vazio = sem URL. */
     ASSETS_PUBLIC_BASE_URL: z
