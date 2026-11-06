@@ -11,10 +11,17 @@ import { formatBRL } from '@dona-linna/shared/format'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useCart } from '@/lib/cart-store'
 import { useQuote } from '@/lib/quote'
+import {
+  getShippingSelection,
+  setShippingSelection,
+  useShippingSelection,
+} from '@/lib/shipping-store'
+import { deliveryLabel, maskCep, normalizeCep } from '@dona-linna/shared/shipping-format'
 import { Button, ButtonLink } from '../ui/Button'
 import { Field, Input, Select } from '../ui/Field'
 import { Skeleton } from '../ui/primitives'
-import { OrderSummary } from './CartView'
+import { OrderSummary, useClearInvalidShipping } from './CartView'
+import { ShippingEstimator } from './ShippingEstimator'
 
 /**
  * Checkout em 3 etapas. PRIVACIDADE: nome, e-mail, telefone e endereço ficam SOMENTE na
@@ -65,17 +72,18 @@ function validate<T>(schema: Schema<T>, values: object): { data: T } | { errors:
   return { errors }
 }
 
-const maskCep = (v: string) => {
-  const d = v.replace(/\D/g, '').slice(0, 8)
-  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d
-}
-
 export function CheckoutFlow() {
   const cart = useCart()
-  const { state, retry } = useQuote(cart)
+  const selection = useShippingSelection()
+  const { state, retry } = useQuote(cart, 250, selection)
+  useClearInvalidShipping(state.status === 'ok' ? state.data : null)
   const [step, setStep] = useState<Step>(1)
   const [contactForm, setContactForm] = useState<ContactForm>(emptyContact)
-  const [addressForm, setAddressForm] = useState<AddressForm>(emptyAddress)
+  // CEP já cotado na sacola (só o CEP fica guardado na aba; o resto do endereço, não).
+  const [addressForm, setAddressForm] = useState<AddressForm>(() => ({
+    ...emptyAddress,
+    cep: typeof window === 'undefined' ? '' : maskCep(getShippingSelection()?.cep ?? ''),
+  }))
   const [contact, setContact] = useState<CheckoutContact | null>(null)
   const [address, setAddress] = useState<CheckoutAddress | null>(null)
   const [errors, setErrors] = useState<Errors>({})
@@ -146,6 +154,12 @@ export function CheckoutFlow() {
       focusFirstError(r.errors)
       return
     }
+    // Só segue com modalidade escolhida para ESTE CEP (o servidor confere na revisão).
+    if (!selection || selection.cep !== r.data.cep) {
+      const errs = { shipping: 'Calcule o frete e escolha uma modalidade de entrega.' }
+      setErrors(errs)
+      return
+    }
     setAddress(r.data)
     go(3)
   }
@@ -187,7 +201,11 @@ export function CheckoutFlow() {
     'aria-describedby': errors[k] ? `co-${k}-error` : undefined,
   })
   const setC = (k: keyof ContactForm, v: string) => setContactForm((f) => ({ ...f, [k]: v }))
-  const setA = (k: keyof AddressForm, v: string) => setAddressForm((f) => ({ ...f, [k]: v }))
+  const setA = (k: keyof AddressForm, v: string) => {
+    setAddressForm((f) => ({ ...f, [k]: v }))
+    // Trocar o CEP descarta a modalidade escolhida para o CEP anterior.
+    if (k === 'cep' && selection && normalizeCep(v) !== selection.cep) setShippingSelection(null)
+  }
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-12">
@@ -367,6 +385,32 @@ export function CheckoutFlow() {
                 </Select>
               </Field>
             </div>
+            <div className="flex flex-col gap-3 rounded-card border border-line bg-white p-4">
+              {quote?.shipping.status === 'selected' &&
+                quote.shipping.cep === normalizeCep(addressForm.cep) && (
+                  <p className="text-sm text-ink" data-testid="chosen-shipping">
+                    Escolhida: {quote.shipping.option.carrier} · {quote.shipping.option.serviceName}{' '}
+                    — {formatBRL(quote.shipping.option.priceCents)} (
+                    {deliveryLabel(
+                      quote.shipping.option.deliveryDaysMin,
+                      quote.shipping.option.deliveryDaysMax,
+                    )}
+                    )
+                  </p>
+                )}
+              <ShippingEstimator
+                cart={cart}
+                selection={selection}
+                cep={addressForm.cep}
+                hideCepInput
+                heading="Modalidade de entrega"
+              />
+              {errors.shipping && (
+                <p role="alert" className="mt-2 text-[0.82rem] text-danger">
+                  {errors.shipping}
+                </p>
+              )}
+            </div>
             <PrivacyNote />
             <div className="flex flex-wrap gap-3">
               <Button type="submit">Continuar para revisão</Button>
@@ -413,9 +457,37 @@ export function CheckoutFlow() {
                 <Skeleton className="h-10 w-full" />
               )}
             </ReviewBlock>
-            <ReviewBlock title="Frete">
-              <p>O valor e o prazo do frete ainda não foram calculados.</p>
-              <p className="text-muted">A cotação de frete será disponibilizada em breve.</p>
+            <ReviewBlock title="Frete" onEdit={() => go(2)}>
+              {quote?.shipping.status === 'selected' ? (
+                <div data-testid="review-shipping" className="flex justify-between gap-4">
+                  <span>
+                    {quote.shipping.option.carrier} · {quote.shipping.option.serviceName}
+                    <span className="block text-muted">
+                      {deliveryLabel(
+                        quote.shipping.option.deliveryDaysMin,
+                        quote.shipping.option.deliveryDaysMax,
+                      )}
+                    </span>
+                    {quote.shipping.option.simulated && (
+                      <span className="block text-[0.72rem] font-medium uppercase text-warning">
+                        Simulação de teste — não é preço real
+                      </span>
+                    )}
+                  </span>
+                  <span className="tabular-nums">
+                    {formatBRL(quote.shipping.option.priceCents)}
+                  </span>
+                </div>
+              ) : quote?.shipping.status === 'invalid' ? (
+                <div className="flex flex-col items-start gap-2" role="alert">
+                  <p className="text-warning">{quote.shipping.message}</p>
+                  <Button variant="secondary" size="sm" onClick={() => go(2)}>
+                    Calcular o frete novamente
+                  </Button>
+                </div>
+              ) : (
+                <Skeleton className="h-10 w-full" />
+              )}
             </ReviewBlock>
             <ReviewBlock title="Pagamento">
               <p>Os meios de pagamento ainda serão disponibilizados.</p>
@@ -427,8 +499,8 @@ export function CheckoutFlow() {
             >
               <p className="font-medium">A compra ainda não pode ser finalizada pelo site.</p>
               <p>
-                Nenhum pedido foi criado e nenhum valor foi cobrado. A finalização estará disponível
-                quando o cálculo de frete e os pagamentos forem integrados.
+                Nenhum pedido foi criado e nenhum valor foi cobrado. O total exibido é uma
+                estimativa; a finalização estará disponível quando os pagamentos forem integrados.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -458,8 +530,9 @@ const formatPhone = (p: string) =>
 function PrivacyNote() {
   return (
     <p className="text-[0.8rem] leading-relaxed text-muted">
-      Seus dados ficam apenas nesta página enquanto você preenche: não são salvos no navegador nem
-      enviados à loja nesta fase. Ao recarregar ou fechar a página, eles são descartados.
+      Nome, contato e endereço ficam apenas nesta página enquanto você preenche: não são salvos no
+      navegador nem enviados à loja nesta fase. Só o CEP vai ao servidor, para calcular o frete, e
+      fica guardado nesta aba com a modalidade escolhida.
     </p>
   )
 }

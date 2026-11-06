@@ -1,7 +1,8 @@
 'use client'
 
 import type { CartState } from '@dona-linna/shared/cart'
-import type { QuoteResponse } from '@dona-linna/shared'
+import type { QuoteResponse, ShippingQuoteResponse } from '@dona-linna/shared'
+import type { ShippingSelection } from './shipping-store'
 import { useEffect, useState } from 'react'
 
 /**
@@ -19,7 +20,11 @@ export type QuoteState =
 
 export class QuoteError extends Error {}
 
-export async function requestQuote(cart: CartState, signal?: AbortSignal): Promise<QuoteResponse> {
+export async function requestQuote(
+  cart: CartState,
+  signal?: AbortSignal,
+  shipping: ShippingSelection | null = null,
+): Promise<QuoteResponse> {
   let res: Response
   try {
     res = await fetch(`${API}/v1/store/checkout/quote`, {
@@ -36,6 +41,8 @@ export async function requestQuote(cart: CartState, signal?: AbortSignal): Promi
           seenPriceCents: i.seenPriceCents,
         })),
         couponCode: cart.couponCode,
+        // Só CEP + vale assinado: o servidor confere e calcula o frete do total.
+        shipping: shipping ? { cep: shipping.cep, selectionToken: shipping.selectionToken } : null,
       }),
     })
   } catch (err) {
@@ -57,6 +64,7 @@ export async function requestQuote(cart: CartState, signal?: AbortSignal): Promi
 export function useQuote(
   cart: CartState | null,
   delayMs = 250,
+  shipping: ShippingSelection | null = null,
 ): {
   state: QuoteState
   retry: () => void
@@ -74,6 +82,8 @@ export function useQuote(
     ? JSON.stringify([
         cart.items.map((i) => [i.productSlug, i.sku, i.quantity, i.seenPriceCents]),
         cart.couponCode,
+        shipping?.selectionToken ?? null,
+        shipping?.cep ?? null,
       ])
     : null
 
@@ -81,7 +91,7 @@ export function useQuote(
     if (!cart || key === null) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      requestQuote(cart, controller.signal)
+      requestQuote(cart, controller.signal, shipping)
         .then((data) => setResult({ key, attempt, data, error: null }))
         .catch((err: Error) => {
           if (err.name === 'AbortError') return
@@ -105,4 +115,54 @@ export function useQuote(
   else if (result.error) state = { status: 'error', message: result.error, previous: result.data }
   else state = { status: 'ok', data: result.data! }
   return { state, retry }
+}
+
+export class ShippingQuoteError extends Error {}
+
+/**
+ * Cotação de frete (POST /v1/store/shipping/quote). Envia só CEP e itens; peso, medidas,
+ * preços e origem são do servidor. Falha nunca vira frete zero.
+ */
+export async function requestShippingQuote(
+  cep: string,
+  cart: CartState,
+  signal?: AbortSignal,
+): Promise<ShippingQuoteResponse> {
+  let res: Response
+  try {
+    res = await fetch(`${API}/v1/store/shipping/quote`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: signal ?? AbortSignal.timeout(20_000),
+      body: JSON.stringify({
+        cep,
+        items: cart.items.map((i) => ({
+          productSlug: i.productSlug,
+          sku: i.sku,
+          quantity: i.quantity,
+        })),
+      }),
+    })
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err
+    throw new ShippingQuoteError('Não foi possível calcular o frete agora. Verifique sua conexão.')
+  }
+  if (res.status === 429)
+    throw new ShippingQuoteError(
+      'Muitas consultas de frete seguidas. Aguarde um minuto e tente de novo.',
+    )
+  if (res.status === 400) throw new ShippingQuoteError('Confira o CEP informado (8 dígitos).')
+  if (!res.ok) {
+    let message = 'Não foi possível calcular o frete agora. Tente novamente em instantes.'
+    try {
+      const body = (await res.json()) as { error?: { message?: string } }
+      if (res.status === 503 && body.error?.message) message = body.error.message
+    } catch {
+      // mantém a mensagem padrão
+    }
+    throw new ShippingQuoteError(message)
+  }
+  return ((await res.json()) as { data: ShippingQuoteResponse }).data
 }

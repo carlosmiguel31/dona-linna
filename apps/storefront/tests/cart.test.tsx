@@ -7,6 +7,7 @@ import { CartLink } from '../src/components/cart/CartLink'
 import { CartView } from '../src/components/cart/CartView'
 import { CheckoutFlow } from '../src/components/cart/CheckoutFlow'
 import { __resetCartStoreForTests, getCartSnapshot } from '../src/lib/cart-store'
+import { __resetShippingStoreForTests, getShippingSelection } from '../src/lib/shipping-store'
 
 /**
  * Sacola e checkout no navegador (dados de TESTE). A API de cotação é simulada aqui; o
@@ -44,7 +45,46 @@ const line = (over: Partial<QuoteLine> = {}): QuoteLine => ({
 type Body = {
   items: { sku: string; quantity: number; seenPriceCents?: number | null }[]
   couponCode?: string | null
+  shipping?: { cep: string; selectionToken: string } | null
 }
+/** Frete simulado (o real tem testes de integração com o provedor simulado no servidor). */
+const SHIP_OPTIONS = [
+  {
+    serviceId: '1',
+    carrier: 'Correios',
+    serviceName: 'PAC',
+    priceCents: 2750,
+    deliveryDaysMin: 7,
+    deliveryDaysMax: 8,
+    simulated: false,
+    selectionToken: 'vale-pac-0000000000',
+  },
+  {
+    serviceId: '2',
+    carrier: 'Correios',
+    serviceName: 'SEDEX',
+    priceCents: 4510,
+    deliveryDaysMin: 2,
+    deliveryDaysMax: 3,
+    simulated: false,
+    selectionToken: 'vale-sedex-00000000',
+  },
+]
+let shipReply: (cep: string) => { status: number; body: unknown } = (cep) => ({
+  status: 200,
+  body: {
+    data: {
+      status: 'ok',
+      cep,
+      options: SHIP_OPTIONS,
+      expiresAt: '2026-11-06T12:15:00.000Z',
+      message: null,
+    },
+  },
+})
+let shipRequests: { cep: string; items: unknown[] }[] = []
+/** Vales que o "servidor" deixou de aceitar (sacola/CEP mudou). */
+let rejectedTokens = new Set<string>()
 let serverLines: Record<string, Partial<QuoteLine>> = {}
 let couponReply: QuoteResponse['coupon'] = null
 let requests: Body[] = []
@@ -76,11 +116,40 @@ function fakeQuote(body: Body): QuoteResponse {
     discountCents: body.couponCode ? discount : 0,
     totalBeforeShippingCents: subtotal - (body.couponCode ? discount : 0),
     readyForCheckout: lines.length > 0 && okLines.length === lines.length,
-    shipping: { status: 'pending_integration' },
+    ...shippingOf(
+      body,
+      subtotal - (body.couponCode ? discount : 0),
+      lines.length > 0 && okLines.length === lines.length,
+    ),
     payment: { status: 'pending_integration' },
     canPlaceOrder: false,
     warnings: [],
     quotedAt: '2026-11-06T12:00:00.000Z',
+  }
+}
+
+function shippingOf(body: Body, totalBefore: number, ready: boolean) {
+  const opt = SHIP_OPTIONS.find((o) => o.selectionToken === body.shipping?.selectionToken)
+  if (!body.shipping)
+    return { shipping: { status: 'not_selected' as const }, totalEstimatedCents: null }
+  if (!opt || !ready || rejectedTokens.has(opt.selectionToken))
+    return {
+      shipping: {
+        status: 'invalid' as const,
+        reason: 'items_changed' as const,
+        message: 'A sacola mudou depois do cálculo do frete. Calcule o frete novamente.',
+      },
+      totalEstimatedCents: null,
+    }
+  const { selectionToken: _t, ...option } = opt
+  return {
+    shipping: {
+      status: 'selected' as const,
+      cep: body.shipping.cep,
+      option,
+      expiresAt: '2026-11-06T12:15:00.000Z',
+    },
+    totalEstimatedCents: totalBefore + opt.priceCents,
   }
 }
 
@@ -97,10 +166,31 @@ beforeEach(() => {
   serverLines = {}
   couponReply = null
   requests = []
+  shipRequests = []
+  rejectedTokens = new Set()
+  shipReply = (cep) => ({
+    status: 200,
+    body: {
+      data: {
+        status: 'ok',
+        cep,
+        options: SHIP_OPTIONS,
+        expiresAt: '2026-11-06T12:15:00.000Z',
+        message: null,
+      },
+    },
+  })
+  __resetShippingStoreForTests()
   fail = null
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (_url: string, init: RequestInit) => {
+    vi.fn(async (url: string, init: RequestInit) => {
+      if (url.includes('/v1/store/shipping/quote')) {
+        const b = JSON.parse(String(init.body)) as { cep: string; items: unknown[] }
+        shipRequests.push(b)
+        const r = shipReply(b.cep)
+        return new Response(JSON.stringify(r.body), { status: r.status })
+      }
       const body = JSON.parse(String(init.body)) as Body
       requests.push(body)
       if (fail) return new Response('{}', { status: fail })
@@ -252,6 +342,7 @@ describe('página da sacola', () => {
         { productSlug: 'gisa-teste', sku: 'GT-NUDE', quantity: 1, seenPriceCents: 19990 },
       ],
       couponCode: null,
+      shipping: null,
     })
   })
 
@@ -440,6 +531,16 @@ describe('checkout', () => {
     fireEvent.change(screen.getByLabelText('Bairro'), { target: { value: 'Centro' } })
     fireEvent.change(screen.getByLabelText('Cidade'), { target: { value: 'Cidade Teste' } })
     fireEvent.change(screen.getByLabelText('UF'), { target: { value: 'MG' } })
+    // Sem modalidade de frete não avança.
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar para revisão' }))
+    expect(
+      await screen.findByText('Calcule o frete e escolha uma modalidade de entrega.'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Calcular frete' }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Correios · PAC/ }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.shipping?.selectionToken).toBe('vale-pac-0000000000'),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Continuar para revisão' }))
 
     const review = await screen.findByRole('heading', { name: 'Revisão' })
@@ -447,7 +548,10 @@ describe('checkout', () => {
     expect(screen.getByText('Rua de Teste, 100')).toBeInTheDocument()
     expect(screen.getByText('Centro · Cidade Teste/MG')).toBeInTheDocument()
     expect(screen.getByText('(31) 99999-0000')).toBeInTheDocument()
-    expect(screen.getByText(/frete ainda não foram calculados/)).toBeInTheDocument()
+    expect(await screen.findByTestId('review-shipping')).toHaveTextContent(
+      /Correios · PAC.*7 a 8 dias após a postagem.*R\$\s?27,50/,
+    )
+    expect(screen.getByTestId('total-estimated')).toHaveTextContent(/R\$\s?317,40/)
     expect(screen.getByText(/meios de pagamento ainda serão disponibilizados/)).toBeInTheDocument()
     expect(screen.getByTestId('no-order-notice')).toHaveTextContent('Nenhum pedido foi criado')
     expect(
@@ -461,10 +565,25 @@ describe('checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Alterar entrega' }))
     expect(await screen.findByLabelText('Logradouro')).toHaveValue('Rua de Teste')
 
-    // Privacidade: nada pessoal no armazenamento do navegador, na URL ou nas chamadas à API.
+    // Privacidade: nada pessoal no armazenamento, na URL ou nas chamadas à API. Só o CEP
+    // (necessário ao frete) vai ao servidor e fica na aba junto do vale da modalidade.
     const stored = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
-    for (const pii of ['Maria', 'maria@teste.local', '31999990000', 'Rua de Teste', '30130'])
-      expect(stored + window.location.href + JSON.stringify(requests)).not.toContain(pii)
+    const sent = JSON.stringify(requests) + JSON.stringify(shipRequests)
+    for (const pii of [
+      'Maria',
+      'maria@teste.local',
+      '31999990000',
+      'Rua de Teste',
+      'Centro',
+      'Cidade Teste',
+    ])
+      expect(stored + window.location.href + sent).not.toContain(pii)
+    expect(Object.keys(shipRequests[0]!).sort()).toEqual(['cep', 'items'])
+    expect(getShippingSelection()).toEqual({
+      cep: '30130010',
+      selectionToken: 'vale-pac-0000000000',
+      serviceId: '1',
+    })
   })
 
   it('pede confirmação antes de sair com dados preenchidos', async () => {
@@ -491,5 +610,169 @@ describe('cabeçalho', () => {
     expect(link).toHaveAttribute('href', '/sacola')
     expect(link).toHaveAccessibleName('Sacola: 2 itens')
     expect(within(link).getByText('2')).toBeInTheDocument()
+  })
+})
+
+describe('frete na sacola (Rodada 05)', () => {
+  const one = (quantity = 1) =>
+    saveCart({
+      items: [{ productSlug: 'agata-teste', sku: 'AT-PRETO', quantity, seenPriceCents: 28990 }],
+    })
+  const typeCep = async (v: string) =>
+    fireEvent.change(await screen.findByLabelText('CEP de entrega'), { target: { value: v } })
+
+  it('CEP inválido: mensagem clara e nenhuma consulta; digitar não consulta', async () => {
+    one()
+    render(<CartView />)
+    await screen.findByLabelText('CEP de entrega')
+    await typeCep('3013')
+    expect(screen.getByLabelText('CEP de entrega')).toHaveValue('3013')
+    fireEvent.click(screen.getByRole('button', { name: 'Calcular frete' }))
+    expect(screen.getByText('Informe um CEP válido com 8 dígitos.')).toBeInTheDocument()
+    await typeCep('30130010')
+    expect(screen.getByLabelText('CEP de entrega')).toHaveValue('30130-010')
+    expect(shipRequests).toHaveLength(0)
+    expect(screen.getByTestId('summary')).toHaveTextContent(/Frete\s*Ainda não calculado/)
+  })
+
+  it('mostra modalidades do servidor; escolher soma o frete ao total estimado (servidor)', async () => {
+    one()
+    render(<CartView />)
+    await typeCep('30130010')
+    fireEvent.click(await screen.findByRole('button', { name: 'Calcular frete' }))
+    const pac = await screen.findByRole('radio', { name: /Correios · PAC/ })
+    expect(screen.getByText('7 a 8 dias após a postagem')).toBeInTheDocument()
+    expect(screen.getAllByText(/R\$\s?27,50/).length).toBeGreaterThan(0)
+    expect(shipRequests).toEqual([
+      { cep: '30130010', items: [{ productSlug: 'agata-teste', sku: 'AT-PRETO', quantity: 1 }] },
+    ])
+    fireEvent.click(pac)
+    expect(await screen.findByTestId('shipping-line')).toHaveTextContent(
+      /Correios · PAC.*R\$\s?27,50/,
+    )
+    expect(screen.getByTestId('total-estimated')).toHaveTextContent(/R\$\s?317,40/)
+    // O navegador mandou só CEP + vale (nunca o valor do frete).
+    expect(requests.at(-1)!.shipping).toEqual({
+      cep: '30130010',
+      selectionToken: 'vale-pac-0000000000',
+    })
+    expect(JSON.stringify(requests.at(-1))).not.toMatch(/2750|priceCents/)
+  })
+
+  it.each([
+    [
+      'sem modalidades',
+      () => ({
+        status: 200,
+        body: {
+          data: {
+            status: 'no_options',
+            cep: '30130010',
+            options: [],
+            expiresAt: null,
+            message:
+              'Não encontramos modalidades de entrega para este CEP. Confira o CEP informado.',
+          },
+        },
+      }),
+      /Não encontramos modalidades/,
+    ],
+    [
+      'indisponível',
+      () => ({
+        status: 503,
+        body: {
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Não foi possível calcular o frete agora. Tente novamente em instantes.',
+          },
+        },
+      }),
+      /Não foi possível calcular o frete agora/,
+    ],
+    ['limite', () => ({ status: 429, body: {} }), /Muitas consultas de frete seguidas/],
+  ])('%s: mensagem clara, nenhum valor de frete padrão', async (_l, r, msg) => {
+    one()
+    shipReply = r as typeof shipReply
+    render(<CartView />)
+    await typeCep('30130010')
+    fireEvent.click(await screen.findByRole('button', { name: 'Calcular frete' }))
+    expect(await screen.findByText(msg)).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('total-estimated')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/frete grátis|R\$\s?0,00/i)
+  })
+
+  it('mais de uma bolsa: explica a pendência de embalagem', async () => {
+    one(2)
+    shipReply = (cep) => ({
+      status: 200,
+      body: {
+        data: {
+          status: 'packaging_unavailable',
+          cep,
+          options: [],
+          expiresAt: null,
+          message:
+            'Por enquanto, o cálculo automático de frete está disponível para 1 bolsa por envio.',
+        },
+      },
+    })
+    render(<CartView />)
+    await typeCep('30130010')
+    fireEvent.click(await screen.findByRole('button', { name: 'Calcular frete' }))
+    expect(await screen.findByTestId('shipping-message')).toHaveTextContent(/1 bolsa por envio/)
+  })
+
+  it('alterar a quantidade invalida a modalidade escolhida e pede nova cotação', async () => {
+    one()
+    render(<CartView />)
+    await typeCep('30130010')
+    fireEvent.click(await screen.findByRole('button', { name: 'Calcular frete' }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Correios · PAC/ }))
+    await screen.findByTestId('total-estimated')
+    rejectedTokens.add('vale-pac-0000000000') // o servidor recusa: sacola mudou
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Aumentar quantidade de Ágata Teste (Preto)' }),
+    )
+    expect(
+      await screen.findByText('A sacola mudou. Calcule o frete novamente.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(getShippingSelection()).toBeNull())
+    expect(screen.queryByTestId('total-estimated')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  })
+
+  it('alterar o CEP descarta a modalidade escolhida para o CEP anterior', async () => {
+    one()
+    render(<CartView />)
+    await typeCep('30130010')
+    fireEvent.click(await screen.findByRole('button', { name: 'Calcular frete' }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Correios · PAC/ }))
+    await waitFor(() => expect(getShippingSelection()).not.toBeNull())
+    await typeCep('01310100')
+    expect(getShippingSelection()).toBeNull()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('total-estimated')).not.toBeInTheDocument())
+  })
+
+  it('provedor simulado aparece marcado como simulação de teste', async () => {
+    one()
+    shipReply = (cep) => ({
+      status: 200,
+      body: {
+        data: {
+          status: 'ok',
+          cep,
+          options: [{ ...SHIP_OPTIONS[0], simulated: true }],
+          expiresAt: null,
+          message: null,
+        },
+      },
+    })
+    render(<CartView />)
+    await typeCep('30130010')
+    fireEvent.click(await screen.findByRole('button', { name: 'Calcular frete' }))
+    expect(await screen.findByText('Simulação de teste — não é preço real')).toBeInTheDocument()
   })
 })

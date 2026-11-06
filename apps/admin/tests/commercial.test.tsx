@@ -124,6 +124,22 @@ beforeEach(() => {
       },
     }),
     'GET /v1/admin/pages': () => ({ status: 200, body: { data: [contentPage()] } }),
+    'GET /v1/admin/shipping/status': () => ({
+      status: 200,
+      body: {
+        data: {
+          provider: 'sandbox',
+          host: 'https://sandbox.melhorenvio.com.br',
+          configured: false,
+          missing: ['SHIPPING_ORIGIN_CEP'],
+          originCep: null,
+          strategy: 'single_unit_only',
+          services: [],
+          ttlSeconds: 900,
+          token: { source: 'none', expiresAt: null, refreshable: false },
+        },
+      },
+    }),
     'GET /v1/admin/pages/entrega': () => ({ status: 200, body: { data: contentPage() } }),
   }
   vi.stubGlobal(
@@ -570,5 +586,25 @@ describe('upload de imagens do banner (correção 03.1)', () => {
     await screen.findByRole('heading', { name: 'Home teste' })
     expect(screen.queryByRole('button', { name: 'Selecionar imagem' })).not.toBeInTheDocument()
     expect(document.querySelector('input[type=file]')).toBeNull()
+  })
+})
+
+describe('frete no painel (Rodada 05)', () => {
+  it('OWNER vê o estado do frete, sem token nem campo para editá-lo', async () => {
+    await start('/configuracoes')
+    const card = await screen.findByTestId('shipping-status')
+    expect(card).toHaveTextContent('Sandbox (homologação)')
+    expect(card).toHaveTextContent(/Falta: SHIPPING_ORIGIN_CEP/)
+    expect(card).toHaveTextContent('CEP de origem (postagem)Não configurado')
+    expect(card).toHaveTextContent('1 bolsa por envio (padrão seguro)')
+    expect(within(card).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/token/i)).not.toBeInTheDocument()
+  })
+
+  it('MANAGER não consulta o estado do frete', async () => {
+    await start('/configuracoes', 'MANAGER')
+    await screen.findByRole('heading', { name: 'Configurações' })
+    expect(sent('GET', '/shipping/status')).toHaveLength(0)
+    expect(screen.queryByTestId('shipping-status')).not.toBeInTheDocument()
   })
 })

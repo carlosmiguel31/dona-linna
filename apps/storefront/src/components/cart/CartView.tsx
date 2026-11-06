@@ -10,13 +10,16 @@ import {
 import { formatBRL } from '@dona-linna/shared/format'
 import type { QuoteLine, QuoteResponse } from '@dona-linna/shared'
 import Link from 'next/link'
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { updateCart, useCart } from '@/lib/cart-store'
 import { useQuote } from '@/lib/quote'
+import { setShippingSelection, useShippingSelection } from '@/lib/shipping-store'
+import { deliveryLabel } from '@dona-linna/shared/shipping-format'
 import { ProductImage } from '../catalog/ProductImage'
 import { Button, ButtonLink } from '../ui/Button'
 import { Input } from '../ui/Field'
 import { Ornament, Skeleton } from '../ui/primitives'
+import { ShippingEstimator } from './ShippingEstimator'
 
 /** Imagem da cotação no formato que o componente de foto espera. */
 export const lineImage = (l: QuoteLine) =>
@@ -24,9 +27,11 @@ export const lineImage = (l: QuoteLine) =>
 
 export function CartView() {
   const cart = useCart()
-  const { state, retry } = useQuote(cart)
+  const selection = useShippingSelection()
+  const { state, retry } = useQuote(cart, 250, selection)
   const [announce, setAnnounce] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
+  useClearInvalidShipping(state.status === 'ok' ? state.data : null)
 
   if (cart === null) return <CartSkeleton />
   if (cart.items.length === 0)
@@ -170,6 +175,11 @@ export function CartView() {
           }
         >
           <CouponForm current={cart.couponCode} quote={quote} />
+          {quote?.readyForCheckout && (
+            <div className="border-t border-line pt-4">
+              <ShippingEstimator cart={cart} selection={selection} />
+            </div>
+          )}
         </OrderSummary>
       </aside>
     </div>
@@ -432,10 +442,29 @@ export function OrderSummary({
               <dd className="tabular-nums text-success">− {formatBRL(discount.discountCents)}</dd>
             </div>
           )}
-          <div className="flex justify-between gap-4">
-            <dt className="text-muted">Frete</dt>
-            <dd className="text-right text-muted">Ainda não calculado</dd>
-          </div>
+          {quote.shipping.status === 'selected' ? (
+            <div className="flex justify-between gap-4" data-testid="shipping-line">
+              <dt className="text-muted">
+                Frete ({quote.shipping.option.carrier} · {quote.shipping.option.serviceName})
+                <span className="block text-[0.75rem]">
+                  {deliveryLabel(
+                    quote.shipping.option.deliveryDaysMin,
+                    quote.shipping.option.deliveryDaysMax,
+                  )}
+                </span>
+              </dt>
+              <dd className="tabular-nums text-ink">
+                {formatBRL(quote.shipping.option.priceCents)}
+              </dd>
+            </div>
+          ) : (
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted">Frete</dt>
+              <dd className="text-right text-muted">
+                {quote.shipping.status === 'invalid' ? 'Calcule novamente' : 'Ainda não calculado'}
+              </dd>
+            </div>
+          )}
           <div className="mt-1 flex justify-between gap-4 border-t border-line pt-3 text-base">
             <dt className="font-medium text-ink">Total parcial, sem frete</dt>
             <dd
@@ -445,6 +474,14 @@ export function OrderSummary({
               {formatBRL(quote.totalBeforeShippingCents)}
             </dd>
           </div>
+          {quote.totalEstimatedCents !== null && (
+            <div className="flex justify-between gap-4 text-base">
+              <dt className="font-medium text-ink">Total estimado com frete</dt>
+              <dd className="font-medium tabular-nums text-rose-deep" data-testid="total-estimated">
+                {formatBRL(quote.totalEstimatedCents)}
+              </dd>
+            </div>
+          )}
         </dl>
       ) : (
         <div className="flex flex-col gap-2">
@@ -454,8 +491,9 @@ export function OrderSummary({
       )}
       {children}
       <p className="text-[0.8rem] leading-relaxed text-muted">
-        O frete e as formas de pagamento ainda serão disponibilizados. O total final depende dessas
-        etapas. {discount ? discount.message : ''}
+        As formas de pagamento ainda serão disponibilizadas. O total final será confirmado ao
+        finalizar a compra. {/* Na sacola a mensagem do cupom já aparece junto do código. */}
+        {discount && !children ? discount.message : ''}
       </p>
       {footer}
     </div>
@@ -469,4 +507,15 @@ function CartSkeleton() {
       <Skeleton className="h-28 w-full" />
     </div>
   )
+}
+
+/**
+ * Quando o servidor diz que a modalidade escolhida não vale mais (sacola, CEP ou cotação
+ * mudaram/venceram), a escolha guardada nesta aba é descartada.
+ */
+export function useClearInvalidShipping(quote: QuoteResponse | null) {
+  const invalid = quote?.shipping.status === 'invalid'
+  useEffect(() => {
+    if (invalid) setShippingSelection(null)
+  }, [invalid])
 }

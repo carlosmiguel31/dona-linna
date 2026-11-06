@@ -209,6 +209,7 @@ function SettingsForm({ initial }: { initial: AdminSettings }) {
           Configurações internas são visíveis apenas para a proprietária.
         </p>
       )}
+      {canWrite && <ShippingStatusCard />}
       {canWrite && (
         <div>
           <Button onClick={save} disabled={saving || !dirty}>
@@ -217,5 +218,98 @@ function SettingsForm({ initial }: { initial: AdminSettings }) {
         </div>
       )}
     </>
+  )
+}
+
+type ShippingStatus = {
+  provider: 'sandbox' | 'production' | 'fake'
+  host: string | null
+  configured: boolean
+  missing: string[]
+  originCep: string | null
+  strategy: 'single_unit_only' | 'one_volume_per_unit'
+  services: string[]
+  ttlSeconds: number
+  token: { source: string; expiresAt: string | null; refreshable: boolean }
+}
+
+const PROVIDER_LABEL = {
+  sandbox: 'Sandbox (homologação)',
+  production: 'Produção',
+  fake: 'Simulado (somente testes)',
+} as const
+
+/**
+ * Estado do frete (Melhor Envio) — somente leitura, proprietária. Tokens e segredos ficam no
+ * servidor e NUNCA são exibidos ou editados aqui (docs/SHIPPING.md).
+ */
+function ShippingStatusCard() {
+  const { state } = useLoad<ShippingStatus>('/v1/admin/shipping/status')
+  return (
+    <Card title="Frete (Melhor Envio)">
+      {state.status === 'loading' && <Spinner label="Carregando estado do frete…" />}
+      {state.status === 'error' && <Alert tone="danger" title={state.message} />}
+      {state.status === 'ok' && (
+        <div className="flex flex-col gap-3 text-sm" data-testid="shipping-status">
+          {state.data.configured ? (
+            <Badge tone="success">Configurado</Badge>
+          ) : (
+            <Alert
+              tone="warning"
+              title="Cálculo de frete desligado: configuração incompleta no servidor."
+            >
+              Falta: {state.data.missing.join(', ') || 'token do Melhor Envio'}.
+            </Alert>
+          )}
+          <dl className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted">Ambiente</dt>
+              <dd>{PROVIDER_LABEL[state.data.provider]}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">CEP de origem (postagem)</dt>
+              <dd>
+                {state.data.originCep
+                  ? `${state.data.originCep.slice(0, 5)}-${state.data.originCep.slice(5)}`
+                  : 'Não configurado'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Embalagem</dt>
+              <dd>
+                {state.data.strategy === 'single_unit_only'
+                  ? '1 bolsa por envio (padrão seguro)'
+                  : 'Um volume por bolsa'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Serviços aceitos</dt>
+              <dd>
+                {state.data.services.length ? state.data.services.join(', ') : 'Os ativos na conta'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Token</dt>
+              <dd>
+                {state.data.token.source === 'none'
+                  ? 'Não configurado'
+                  : state.data.token.source === 'fake'
+                    ? 'Não usado (simulado)'
+                    : `Válido até ${state.data.token.expiresAt ? dateTime(state.data.token.expiresAt) : 'data desconhecida'}`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Renovação automática</dt>
+              <dd>{state.data.token.refreshable ? 'Sim' : 'Não'}</dd>
+            </div>
+          </dl>
+          <p className="text-xs text-muted">
+            Tokens e credenciais não são exibidos nem editados no painel. São configurados no
+            servidor (pnpm melhorenvio:token). O CEP de origem precisa ser o do local real de
+            postagem.
+          </p>
+        </div>
+      )}
+    </Card>
   )
 }
