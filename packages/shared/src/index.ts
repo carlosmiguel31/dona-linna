@@ -15,3 +15,4 @@ export const BRAND = {
 export * from './commercial.js'
 export * from './cart.js'
 export * from './checkout.js'
+export * from './shipping-format.js'

@@ -33,6 +33,10 @@
       "types": "./dist/checkout.d.ts",
       "default": "./dist/checkout.js"
     },
+    "./shipping-format": {
+      "types": "./dist/shipping-format.d.ts",
+      "default": "./dist/shipping-format.js"
+    },
     "./links": {
       "types": "./dist/links.d.ts",
       "default": "./dist/links.js"

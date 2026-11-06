@@ -37,6 +37,15 @@ export const quoteRequestSchema = z
       .pipe(z.string().max(CART_LIMITS.couponCodeMaxLength))
       .nullable()
       .optional(),
+    /** Modalidade escolhida: CEP + vale assinado pelo servidor (nunca preço ou prazo). */
+    shipping: z
+      .object({
+        cep: z.string().max(12),
+        selectionToken: z.string().min(10).max(2048),
+      })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict()
 
@@ -95,6 +104,21 @@ export type QuoteCoupon =
     }
   | { code: string; status: 'rejected'; reason: QuoteCouponReason; message: string }
 
+/** Frete na cotação da sacola: só vale com vale assinado, íntegro, no prazo e coerente. */
+export type QuoteShipping =
+  | { status: 'not_selected' }
+  | {
+      status: 'selected'
+      cep: string
+      option: ShippingOption
+      /** Até quando o valor vale para esta sacola (depois disso, cotar de novo). */
+      expiresAt: string
+    }
+  | { status: 'invalid'; reason: ShippingSelectionInvalidReason; message: string }
+
+export type ShippingSelectionInvalidReason =
+  'expired' | 'items_changed' | 'cep_changed' | 'origin_changed' | 'tampered' | 'unavailable'
+
 export type QuoteResponse = {
   lines: QuoteLine[]
   /** Unidades nas linhas que podem seguir. */
@@ -107,7 +131,9 @@ export type QuoteResponse = {
   totalBeforeShippingCents: number
   /** Todas as linhas ok e sacola não vazia: pode avançar às etapas do checkout. */
   readyForCheckout: boolean
-  shipping: { status: 'pending_integration' }
+  shipping: QuoteShipping
+  /** Subtotal − desconto + frete selecionado e válido; null sem frete válido. */
+  totalEstimatedCents: number | null
   payment: { status: 'pending_integration' }
   /** Sempre false nesta rodada: não existe finalização de compra. */
   canPlaceOrder: false
@@ -224,39 +250,68 @@ export type CheckoutAddress = z.infer<typeof checkoutAddressSchema>
 // Contratos para as próximas rodadas (SEM implementação nesta rodada).
 // ---------------------------------------------------------------------------
 
-/** Pacote enviado à cotação de frete (Melhor Envio, Rodada 05). Medidas da bolsa EMBALADA. */
-export type ShippingPackage = {
-  weightG: number
-  heightMm: number
-  widthMm: number
-  lengthMm: number
-  /** Valor declarado em centavos (soma dos itens do pacote, preços do servidor). */
-  insuredValueCents: number
-  items: { sku: string; quantity: number }[]
-}
+// ---------------------------------------------------------------------------
+// Frete (Rodada 05)
+// ---------------------------------------------------------------------------
 
-export type ShippingQuoteRequest = {
-  /** CEP de origem vem da configuração do servidor, nunca do navegador. */
-  destinationCep: string
-  packages: ShippingPackage[]
-}
+export const shippingQuoteRequestSchema = z
+  .object({
+    /** Só o CEP de destino: a origem é configuração do servidor. */
+    cep: z
+      .string({ error: 'Informe o CEP' })
+      .max(12)
+      .transform((v) => v.replace(/\D/g, ''))
+      .pipe(
+        z
+          .string()
+          .regex(/^\d{8}$/, 'CEP deve ter 8 dígitos')
+          .refine((v) => !/^(\d)\1{7}$/.test(v), 'CEP inválido'),
+      ),
+    items: z
+      .array(quoteItemSchema.omit({ seenPriceCents: true }).strict())
+      .min(1, 'A sacola está vazia')
+      .max(CART_LIMITS.maxLines),
+  })
+  .strict()
 
+export type ShippingQuoteRequest = z.infer<typeof shippingQuoteRequestSchema>
+
+/** Modalidade realmente devolvida pelo provedor (valores normalizados no servidor). */
 export type ShippingOption = {
-  /** Identificador do serviço no provedor (ex.: id do serviço Melhor Envio). */
+  /** Id do serviço no provedor (Melhor Envio), como texto. */
   serviceId: string
   carrier: string
   serviceName: string
   priceCents: number
-  /** Prazo informado pelo provedor + manuseio configurado pela loja. */
+  /** Dias contados a partir da postagem, como informados pelo provedor. */
   deliveryDaysMin: number
   deliveryDaysMax: number
-  /** Assinatura/validade da cotação para revalidar no pedido (anti-adulteração). */
-  quoteToken: string
-  expiresAt: string
+  /** true só no provedor simulado de testes (nunca em sandbox/produção). */
+  simulated: boolean
 }
 
-export interface ShippingProvider {
-  quote(request: ShippingQuoteRequest): Promise<ShippingOption[]>
+export type ShippingQuoteStatus =
+  /** Há modalidades para escolher. */
+  | 'ok'
+  /** O provedor respondeu, mas nenhuma modalidade atende o trecho/volumes. */
+  | 'no_options'
+  /** Algum item com problema (indisponível, sem estoque): ajuste a sacola antes. */
+  | 'cart_not_ready'
+  /** Sem embalagem validada para esta combinação (ex.: mais de uma bolsa). */
+  | 'packaging_unavailable'
+
+export type ShippingQuoteOption = ShippingOption & {
+  /** Vale assinado: escolhe esta modalidade na cotação da sacola. Não contém dados pessoais. */
+  selectionToken: string
+}
+
+export type ShippingQuoteResponse = {
+  status: ShippingQuoteStatus
+  cep: string
+  options: ShippingQuoteOption[]
+  /** Quando as opções deixam de valer. */
+  expiresAt: string | null
+  message: string | null
 }
 
 /** Estados de pagamento previstos (Mercado Pago, Rodada 06). */
