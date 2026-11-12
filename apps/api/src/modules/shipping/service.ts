@@ -377,6 +377,14 @@ export function createShippingService(deps: ShippingDeps) {
         return { outcome, adminUserId: null, reason: `state_${st.reason}` }
       }
       const adminUserId = st.adminUserId
+      // O state só diz QUEM iniciou; não é autorização permanente (D-062). Antes de qualquer
+      // chamada externa, a administradora precisa continuar existindo como OWNER ativa.
+      const admin = await deps.prisma.adminUser.findUnique({
+        where: { id: adminUserId },
+        select: { role: true, status: true },
+      })
+      if (!admin || admin.role !== 'OWNER' || admin.status !== 'active')
+        return { outcome: 'failed', adminUserId, reason: 'owner_not_active' }
       if (q.error !== undefined)
         return {
           outcome: q.error === 'access_denied' ? 'denied' : 'failed',

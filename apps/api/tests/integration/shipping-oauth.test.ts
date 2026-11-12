@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MELHOR_ENVIO_CALLBACK_PATH } from '../../src/config/env.js'
+import { hashPassword } from '../../src/modules/auth/crypto.js'
 import { PASSWORDS, authed, loginOk, seedAdmins, testApp, type Auth } from './auth-helpers.js'
 import { createProduct, createVariant } from './factories.js'
 import { openTestDb, resetData } from './test-db.js'
@@ -295,6 +296,15 @@ describe('callback', () => {
     const res = await callback({ error: 'access_denied', state })
     expect(res.headers.location).toBe('http://localhost:5173/?melhorEnvio=denied#/configuracoes')
     expect(calls).toHaveLength(0)
+    // Rodada 05.1.1: recusa explícita é "denied" na auditoria, mesmo com administradora.
+    const ownerRow = await prisma.adminUser.findUniqueOrThrow({
+      where: { email: 'owner@teste.local' },
+    })
+    expect((await oauthAudits()).at(-1)).toMatchObject({
+      result: 'denied',
+      adminUserId: ownerRow.id,
+      metadata: expect.objectContaining({ outcome: 'denied', reason: 'provider_denied' }),
+    })
     // O state foi consumido: não serve para uma troca posterior.
     expect((await callback({ code: 'codigo-de-teste-abc', state })).headers.location).toContain(
       'failed',
@@ -381,5 +391,103 @@ describe('callback', () => {
     })
     expect((await svc.status()).oauth.blocked).toBe('production_requires_shared_state')
     expect(() => svc.startAuthorization('qualquer')).toThrow(/indisponível|não está disponível/)
+  })
+})
+
+describe('revalidação da OWNER no callback (Rodada 05.1.1)', () => {
+  /** Segunda OWNER ativa: mantém a regra do último OWNER satisfeita sem enfraquecê-la. */
+  async function secondOwner() {
+    return prisma.adminUser.create({
+      data: {
+        name: 'Segunda Owner Teste',
+        email: 'owner2@teste.local',
+        role: 'OWNER',
+        // Constraint exige Argon2id: hash real de uma senha aleatória de teste (não usada).
+        passwordHash: await hashPassword(`Teste-${Math.random().toString(36).slice(2)}`),
+      },
+    })
+  }
+
+  it.each([
+    ['rebaixada para MANAGER', { role: 'MANAGER' as const }],
+    ['desativada', { status: 'disabled' as const }],
+  ])('OWNER %s depois de iniciar: conexão recusada sem troca', async (_n, change) => {
+    const old = { access_token: tok('antigo'), refresh_token: tok('antigo-r'), expires_at: null }
+    await mkdir(join(dir, '.secrets'), { recursive: true })
+    await writeFile(tokenFile, JSON.stringify(old))
+    const before = await readFile(tokenFile)
+
+    const a = await owner()
+    const { state } = await start(a)
+    await secondOwner()
+    const first = await prisma.adminUser.update({
+      where: { email: 'owner@teste.local' },
+      data: change,
+    })
+    expect(first.role === 'OWNER' && first.status === 'active').toBe(false)
+
+    const res = await callback({ code: 'codigo-de-teste-abc', state })
+    expect(res.statusCode).toBe(303)
+    expect(res.headers.location).toBe('http://localhost:5173/?melhorEnvio=failed#/configuracoes')
+    // Nenhuma chamada ao /oauth/token e nenhum token novo: o par anterior fica idêntico.
+    expect(calls.filter((c) => c.url.endsWith('/oauth/token'))).toHaveLength(0)
+    expect(calls).toHaveLength(0)
+    expect(await readFile(tokenFile)).toEqual(before)
+
+    // State consumido: o replay também é recusado, ainda sem troca.
+    const again = await callback({ code: 'codigo-de-teste-abc', state })
+    expect(again.headers.location).toContain('melhorEnvio=failed')
+    expect(calls).toHaveLength(0)
+    expect(await readFile(tokenFile)).toEqual(before)
+
+    const audits = await oauthAudits()
+    const refused = audits.find(
+      (r) => (r.metadata as Record<string, unknown>).reason === 'owner_not_active',
+    )!
+    expect(refused).toMatchObject({ result: 'failure', adminUserId: first.id })
+    expect(refused.metadata).toMatchObject({ step: 'authorization_failed', outcome: 'failed' })
+    expect(audits.at(-1)!.metadata).toMatchObject({ outcome: 'replayed' })
+    expect(audits.at(-1)).toMatchObject({ result: 'denied', adminUserId: null })
+    const dump = JSON.stringify(audits) + logs.join('\n')
+    for (const s of [state, 'codigo-de-teste-abc', CLIENT_SECRET, old.access_token])
+      expect(dump).not.toContain(s)
+  })
+
+  it('OWNER ativa continua conectando normalmente (com outra OWNER no banco)', async () => {
+    await secondOwner()
+    const { state } = await start(await owner())
+    const res = await callback({ code: 'codigo-de-teste-abc', state })
+    expect(res.headers.location).toContain('melhorEnvio=connected')
+    expect(calls.filter((c) => c.url.endsWith('/oauth/token'))).toHaveLength(1)
+  })
+})
+
+describe('classificação da auditoria do callback (Rodada 05.1.1)', () => {
+  it('success / denied / failure conforme o resultado', async () => {
+    const { auditResultOf } = await import('../../src/modules/shipping/routes.js')
+    expect(auditResultOf({ outcome: 'connected', adminUserId: 'a', reason: 'ok' })).toBe('success')
+    expect(auditResultOf({ outcome: 'denied', adminUserId: 'a', reason: 'provider_denied' })).toBe(
+      'denied',
+    )
+    expect(
+      auditResultOf({ outcome: 'failed', adminUserId: 'a', reason: 'exchange_rejected' }),
+    ).toBe('failure')
+    expect(auditResultOf({ outcome: 'failed', adminUserId: 'a', reason: 'owner_not_active' })).toBe(
+      'failure',
+    )
+    for (const outcome of ['invalid_state', 'expired', 'replayed'] as const)
+      expect(auditResultOf({ outcome, adminUserId: null, reason: 'state_x' })).toBe('denied')
+  })
+
+  it('troca recusada por HTTP gera failure; state inválido gera denied', async () => {
+    tokenReply = () => new Response('{"error":"invalid_grant"}', { status: 400 })
+    const { state } = await start(await owner())
+    await callback({ code: 'codigo-de-teste-abc', state })
+    expect((await oauthAudits()).at(-1)).toMatchObject({
+      result: 'failure',
+      metadata: expect.objectContaining({ reason: 'exchange_rejected' }),
+    })
+    await callback({ code: 'codigo-de-teste-abc', state: 'B'.repeat(43) })
+    expect((await oauthAudits()).at(-1)).toMatchObject({ result: 'denied', adminUserId: null })
   })
 })

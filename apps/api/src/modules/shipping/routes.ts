@@ -5,7 +5,7 @@ import { MELHOR_ENVIO_CALLBACK_PATH } from '../../config/env.js'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import { AppError } from '../../lib/app-error.js'
 import { audit } from '../auth/audit.js'
-import type { OAuthOutcome, ShippingService } from './service.js'
+import type { OAuthCompletion, OAuthOutcome, ShippingService } from './service.js'
 
 /**
  * POST /v1/store/shipping/quote — pública, sem efeitos. Recebe só CEP de destino e itens
@@ -86,6 +86,20 @@ export function buildReturnUrl(base: string, outcome: OAuthOutcome): string {
   return u.toString()
 }
 
+/**
+ * Resultado da auditoria do callback:
+ *  - conectado → success;
+ *  - recusa explícita da proprietária no Melhor Envio → denied (mesmo com administradora);
+ *  - state ausente/inválido/expirado/repetido (sem administradora válida) → denied;
+ *  - falha técnica ligada a uma administradora (troca recusada, indisponível, OWNER inativa) → failure.
+ */
+export function auditResultOf(r: OAuthCompletion): 'success' | 'failure' | 'denied' {
+  if (r.outcome === 'connected') return 'success'
+  if (r.outcome === 'denied') return 'denied'
+  if (!r.adminUserId) return 'denied'
+  return 'failure'
+}
+
 const callbackQuery = z.object({
   code: z.string().max(4096).optional(),
   state: z.string().max(512).optional(),
@@ -119,7 +133,7 @@ export async function shippingOAuthCallbackRoutes(
       const r = await opts.shipping.completeAuthorization(q)
       await audit(opts.prisma, request, {
         event: 'settings_updated',
-        result: r.outcome === 'connected' ? 'success' : r.adminUserId ? 'failure' : 'denied',
+        result: auditResultOf(r),
         adminUserId: r.adminUserId,
         metadata: {
           area: 'melhor_envio_oauth',
