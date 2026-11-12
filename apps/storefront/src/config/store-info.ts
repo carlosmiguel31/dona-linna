@@ -5,7 +5,7 @@
  *  - 'confirmed' — fato confirmado (lei, decisão aprovada em docs/DECISIONS.md)
  *  - 'planned'   — decidido, mas ainda não funciona no site (mostra "Em breve")
  *  - 'pending'   — depende de informação do proprietário (mostra "A confirmar")
- * Antes do lançamento, nenhum item pode estar 'pending' (checklist da Rodada 09).
+ * Antes do lançamento, nenhum item pode estar 'pending' (checklist da Rodada 11 — Lançamento).
  */
 
 export type InfoStatus = 'confirmed' | 'planned' | 'pending'

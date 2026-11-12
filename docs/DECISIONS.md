@@ -393,3 +393,11 @@ tokens). Eventos dedicados ficam para antes de produção.
 cliente HTTP real e o TokenStore a um simulador local, para exercitar no navegador o fluxo
 completo sem depender do Melhor Envio. O painel só segue para os hosts oficiais ou para esse
 simulador local.
+
+## D-062 — Revalidação da OWNER no callback OAuth · Aceita (Rodada 05.1.1)
+
+O state identifica quem iniciou a conexão, mas não concede autorização permanente. A API consulta
+o banco novamente e exige que a administradora continue sendo OWNER ativa antes de concluir a
+troca do código. Se não for, nada é trocado nem gravado, o state fica consumido e a auditoria
+registra `failure` com `reason=owner_not_active`. Na mesma rodada: recusa explícita no Melhor
+Envio passa a ser auditada como `denied` (não `failure`).

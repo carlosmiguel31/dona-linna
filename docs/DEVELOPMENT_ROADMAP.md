@@ -87,7 +87,7 @@ Critérios de aceite:
 - [x] Cotação no servidor (preços, estoque, prévia de cupom) sem efeitos comerciais
 - [x] Checkout em 3 etapas, sem finalização; dados pessoais só na memória da página
 - [x] Contratos de frete e pagamento documentados (docs/CHECKOUT.md)
-- Pendente: frete (Rodada 05), pagamento e pedido transacional (Rodada 06)
+- Pendente: frete (Rodada 05), pedido transacional (Rodada 06) e pagamento (Rodada 07)
 
 ## Rodada 05 — Frete com Melhor Envio (entregue, aguardando homologação)
 
@@ -96,50 +96,105 @@ Critérios de aceite:
 - [x] Embalagem: 1 bolsa por envio (padrão seguro) — pendência: embalagem para 2+ bolsas
 - [ ] Homologação no Sandbox real do Melhor Envio (sem credenciais nesta rodada)
 
-## Rodada 05.1 — Conexão OAuth do Melhor Envio (entregue, aguardando homologação)
+## Rodada 05.1 — Conexão OAuth do Melhor Envio (implementação entregue; provedor NÃO homologado)
 
 - [x] Conectar/reconectar pelo painel (OWNER), callback com state de uso único, tokens só no servidor
-- [x] E2E contra provedor HTTP simulado
-- [ ] Conectar uma conta Sandbox real, receber o callback e cotar (docs/MELHOR_ENVIO_OAUTH.md §7)
-- [ ] Antes de produção: states e tokens em armazenamento compartilhado/seguro (§10)
+- [x] Fluxo automatizado (unitário, integração e E2E no navegador) testado contra **provedor HTTP
+      simulado**
+- [ ] Integração real com o Sandbox do Melhor Envio — **ainda não homologada** (Rodada 05.2)
+- [ ] Antes de produção: states e tokens em armazenamento compartilhado/seguro
+      (docs/MELHOR_ENVIO_OAUTH.md §10)
 
-## Próximas — Pedidos e estoque transacional
+> A aprovação técnica da implementação **não equivale** à homologação do provedor: nenhuma conta
+> real foi conectada, nenhum callback real foi recebido e nenhuma cotação real foi feita.
 
-- Carrinho persistente, revalidação de preço no backend, reserva de estoque com expiração.
-- Criação de pedido idempotente; máquina de estados.
+## Rodada 05.1.1 — Hardening de segurança OAuth (tecnicamente concluída, aguardando aprovação humana)
+
+- [x] Validação rigorosa do caminho do arquivo temporário E2E (`token-file-guard.test.mjs`, 7/7)
+- [x] Proteção contra exclusão de arquivos preexistentes (teste + execução real do E2E recusada, arquivo preservado)
+- [x] Revalidação de OWNER ativa no callback (D-062)
+- [x] Testes de OWNER rebaixada e desativada (integração, PostgreSQL 17.11 e 16)
+- [x] Correção de `Object.hasOwn` no retorno do painel (`constructor`, `toString`, `__proto__`)
+- [x] Classificação correta de auditoria (success/denied/failure)
+- [x] Regressão completa aprovada (unitários, integração, build, 4 E2E com provedor simulado)
+- [x] Documentação atualizada (MELHOR_ENVIO_OAUTH, SECURITY, DECISIONS D-062, este roadmap)
+
+## Rodada 05.2 — Homologação real do Sandbox (pendente — não executada)
+
+- [ ] Conectar uma conta real do Sandbox
+- [ ] Receber e validar o callback real
+- [ ] Confirmar tokens e renovação automática sem exposição de segredos
+- [ ] Executar cotação real de uma bolsa
+- [ ] Confirmar o formato real da resposta do Melhor Envio
+- [ ] Conferir preço, prazo e modalidades retornadas
+- [ ] Registrar evidências com credenciais e tokens ocultados
+- [ ] Confirmar que a indisponibilidade do provedor não inventa valores
+- Embalagem para **duas ou mais bolsas** continua pendente até que as dimensões e a estratégia de
+  volumes sejam efetivamente validadas (docs/SHIPPING.md §4).
+- Escopo remanescente do plano original de frete (não é critério da 05.2; decidir antes do
+  lançamento): regras de frete grátis e prazo de manuseio.
+
+## Rodada 06 — Pedidos e estoque transacional
+
+- Criação idempotente de pedidos
+- Reserva de estoque com expiração
+- Máquina de estados do pedido
+- Revalidação de preço e frete no servidor (nova cotação no provedor antes de cobrar)
+- Resgate transacional de cupons
+- Testes de concorrência e prevenção de sobrevenda
+- (A sacola persistente do plano original já foi entregue na Rodada 04.)
 - **Aceite**: teste de concorrência prova que não há sobrevenda; idempotência testada.
 
-## Rodada 04 — Frete (Melhor Envio, sandbox)
+## Rodada 07 — Pagamentos (Mercado Pago, credenciais de teste)
 
-- Cotação por CEP, empacotamento, regras de frete grátis, prazo de manuseio, falhas.
-- **Aceite**: cotações reais do sandbox; indisponibilidade tratada sem valor inventado.
-
-## Rodada 05 — Pagamentos (Mercado Pago, credenciais de teste)
-
-- Checkout Pro, Pix, cartão, parcelamento; webhook autenticado; idempotência; conciliação;
-  páginas de retorno que consultam o servidor.
+- Checkout Pro
+- Pix e cartão
+- Parcelamento
+- Webhooks autenticados
+- Idempotência
+- Conciliação
+- Confirmação de pagamento exclusivamente pelo servidor (páginas de retorno consultam o servidor)
 - **Aceite**: fluxos aprovado/pendente/recusado/cancelado testados com contas de teste;
   webhook repetido não duplica efeito; pagamento nunca confirmado pelo navegador.
 
-## Rodada 06 — Operação do pedido
+## Rodada 08 — Operação do pedido
 
-- Etiquetas e rastreio, status de envio, reembolsos, acompanhamento pelo cliente, e-mails
-  transacionais.
+- Etiquetas
+- Rastreamento
+- Status de envio
+- Reembolsos
+- Acompanhamento pelo cliente
+- E-mails transacionais
 
-## Rodada 07 — Admin completo
+## Rodada 09 — Administração completa
 
-- Dashboard com indicadores reais, clientes, relatórios, auditoria (banners, cupons e
-  configurações já entregues na Rodada 03; resgate de cupom entra com o checkout).
+- Dashboard com indicadores reais
+- Clientes
+- Relatórios
+- Auditoria
+- Ferramentas operacionais necessárias à gestão da loja
+- (Banners, cupons e configurações já entregues na Rodada 03; o resgate de cupom entra com os
+  pedidos na Rodada 06.)
 
-## Rodada 08 — Conformidade e endurecimento
+## Rodada 10 — Conformidade e endurecimento
 
-- Páginas legais, consentimento de cookies, solicitações LGPD, testes E2E, revisão de segurança,
-  backups com teste de restauração, monitoramento.
+- Páginas legais
+- LGPD (incluindo atendimento às solicitações dos titulares)
+- Consentimento de cookies, quando aplicável
+- Revisão de segurança
+- Backups e restauração (com teste de restauração)
+- Monitoramento
+- Regressão E2E
 
-## Rodada 09 — Lançamento
+## Rodada 11 — Lançamento
 
-- Produção com credenciais reais, domínio, indexação ligada, checklist de go-live, compra real de
-  baixo valor com reembolso.
+- Infraestrutura de produção
+- Credenciais reais
+- Domínio
+- SEO e indexação (ligar a indexação)
+- Checklist de go-live
+- Compra real de baixo valor e reembolso
+- Verificação final de operação
 
 ## Custos operacionais conhecidos (valores a confirmar no momento da contratação)
 

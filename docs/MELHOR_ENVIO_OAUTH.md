@@ -68,6 +68,32 @@ Por que o callback não exige a sessão: o cookie do painel é `SameSite=Strict`
 redirecionamento vindo de outro site. A ligação com a OWNER é feita pelo state, emitido só para
 ela.
 
+### Revalidação da OWNER no callback (Rodada 05.1.1, D-062)
+
+O state identifica **quem iniciou** a conexão, mas não é uma autorização permanente. Depois de
+consumir o state e **antes de qualquer chamada externa**, a API consulta o banco e exige que a
+administradora ainda exista, seja `OWNER` e esteja `active`.
+
+Se ela foi rebaixada ou desativada durante a autorização (entre clicar em "Conectar" e voltar do
+Melhor Envio):
+
+- nenhuma troca do código é feita (`/oauth/token` não é chamado);
+- os tokens anteriores ficam exatamente como estavam e o cache de cotações não é limpo;
+- o state já foi consumido: repetir o callback também é recusado (replay);
+- o painel recebe só `melhorEnvio=failed`; a auditoria registra `failure` com
+  `reason=owner_not_active`, sem code, state ou tokens.
+
+Outra OWNER ativa pode iniciar uma nova conexão normalmente.
+
+### Classificação na auditoria
+
+| Situação                                                                                                   | `result`  |
+| ---------------------------------------------------------------------------------------------------------- | --------- |
+| Conectado                                                                                                  | `success` |
+| Recusa explícita no Melhor Envio (`access_denied`), mesmo com administradora                               | `denied`  |
+| State ausente, inválido, expirado ou repetido (sem administradora válida)                                  | `denied`  |
+| Falha técnica ligada a uma administradora (troca recusada, indisponível, resposta inválida, OWNER inativa) | `failure` |
+
 ## 3. Variáveis (`apps/api/.env`, somente servidor)
 
 | Variável                                            | Regra                                                                                                                                  |
@@ -129,13 +155,13 @@ ID errado (FAQ oficial).
 
 ## 6. Recuperação de falhas
 
-| Aviso no painel                                          | Causa provável                                                                                               | O que fazer                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| "A autorização foi cancelada no Melhor Envio."           | a proprietária recusou                                                                                       | Conectar de novo                                                     |
-| "O pedido de conexão expirou…"                           | mais de 10 min, ou outra tentativa mais nova                                                                 | Conectar e concluir logo                                             |
-| "Não foi possível concluir a conexão…"                   | state inválido/repetido, API reiniciada no meio, code recusado, Melhor Envio indisponível, resposta inválida | Ver o log da API (`oauth_callback`, campo `reason`) e tentar de novo |
-| "Conexão pelo painel indisponível. Falta no servidor: …" | variável ausente                                                                                             | Preencher e reiniciar a API                                          |
-| Botão não leva ao Melhor Envio                           | túnel fechado / callback diferente                                                                           | Conferir túnel e cadastro                                            |
+| Aviso no painel                                          | Causa provável                                                                                                                                                                      | O que fazer                                                          |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| "A autorização foi cancelada no Melhor Envio."           | a proprietária recusou                                                                                                                                                              | Conectar de novo                                                     |
+| "O pedido de conexão expirou…"                           | mais de 10 min, ou outra tentativa mais nova                                                                                                                                        | Conectar e concluir logo                                             |
+| "Não foi possível concluir a conexão…"                   | state inválido/repetido, API reiniciada no meio, OWNER rebaixada/desativada durante a autorização (`owner_not_active`), code recusado, Melhor Envio indisponível, resposta inválida | Ver o log da API (`oauth_callback`, campo `reason`) e tentar de novo |
+| "Conexão pelo painel indisponível. Falta no servidor: …" | variável ausente                                                                                                                                                                    | Preencher e reiniciar a API                                          |
+| Botão não leva ao Melhor Envio                           | túnel fechado / callback diferente                                                                                                                                                  | Conferir túnel e cadastro                                            |
 
 Os motivos técnicos ficam no log e na auditoria (`settings_updated`, `area=melhor_envio_oauth`,
 `step`, `outcome`, `reason`) — sem code, state ou tokens. Em qualquer falha, **o par anterior
@@ -158,6 +184,34 @@ Reiniciar a API apaga os states pendentes (memória): basta clicar em conectar d
    (sem o selo de simulação).
 7. Registre aqui a data, os serviços retornados e o formato da resposta (pendência da Rodada 05,
    docs/SHIPPING.md §9). Só então a integração pode ser classificada como homologada.
+
+## 7.1. Testes automatizados (provedor simulado)
+
+| Camada                       | Arquivo                                                             | Cobertura                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unitário                     | `apps/api/tests/oauth.test.ts`                                      | state (geração, expiração, uso único, replay, limites), resposta de `/oauth/token`, falhas de rede, configuração, logs                                                                                                                                                      |
+| Integração (PostgreSQL real) | `apps/api/tests/integration/shipping-oauth.test.ts`                 | início por OWNER, VIEWER/MANAGER/CSRF recusados, callback válido/sem state/expirado/repetido/negado, troca bem-sucedida e com falha, tokens antigos preservados, nenhum segredo em logs, **OWNER rebaixada e desativada (05.1.1)**, **classificação da auditoria (05.1.1)** |
+| Painel                       | `apps/admin/tests/commercial.test.tsx`                              | conectar/reconectar, falhas, hosts permitidos, retorno — inclusive `constructor`, `toString`, `__proto__` ignorados (05.1.1)                                                                                                                                                |
+| Arquivo de tokens do E2E     | `scripts/e2e/token-file-guard.test.mjs` (`pnpm test:scripts`)       | caminhos recusados, arquivo preexistente preservado, escape, links simbólicos, limpeza só do arquivo criado                                                                                                                                                                 |
+| E2E (navegador)              | `scripts/e2e/melhor-envio-oauth.mjs` (`pnpm e2e:melhorenvio-oauth`) | fluxo completo contra o provedor HTTP simulado                                                                                                                                                                                                                              |
+
+### Arquivo temporário de tokens do E2E (Rodada 05.1.1)
+
+O E2E faz a API gravar tokens de TESTE num arquivo próprio. Para que ele nunca apague nem altere
+um arquivo de verdade (`scripts/e2e/token-file-guard.mjs`):
+
+1. Crie o arquivo da execução — uma pasta nova, exclusiva, filha direta do diretório temporário
+   do sistema:
+   ```powershell
+   $env:E2E_ME_TOKEN_FILE = node scripts/e2e/token-file-guard.mjs new
+   ```
+   Use o mesmo caminho em `MELHOR_ENVIO_TOKEN_FILE` da API iniciada para o E2E.
+2. O script recusa, antes de qualquer efeito: nome diferente de `tokens.json`; pasta fora do
+   tmpdir real (inclusive por link simbólico) ou sem o prefixo `dl-me-oauth-e2e-`; caminhos com
+   `..`; arquivo que seja link simbólico; e **arquivo que já exista** (aborta sem tocá-lo).
+3. Limpeza: no fim, remove **somente** `tokens.json` se for arquivo comum criado durante a
+   execução. Nunca há exclusão recursiva; a pasta só sai se estiver vazia. Arquivos preexistentes
+   nunca são apagados.
 
 ## 8. Renovação dos tokens
 

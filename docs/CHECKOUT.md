@@ -99,7 +99,7 @@ Contratos em `packages/shared/src/checkout.ts` (tipos, sem implementação):
 - Credenciais como segredo do servidor; falha do provedor = frete indisponível, nunca valor
   inventado.
 
-**Mercado Pago (Rodada 06) — `PaymentProvider`**
+**Mercado Pago (Rodada 07) — `PaymentProvider`**
 
 - Pedido criado no servidor em transação: revalida cotação, frete (`quoteToken`) e cupom
   (contando usos confirmados), reserva estoque (`stock_reservations` + `inventory.reserved`, já
@@ -110,7 +110,7 @@ Contratos em `packages/shared/src/checkout.ts` (tipos, sem implementação):
   charged_back.
 - Webhook com assinatura verificada antes de qualquer efeito; repetição não duplica efeito;
   baixa de estoque (`inventory_movements` tipo `sale`) e uso de cupom só na aprovação.
-- Checkout Pro × outras modalidades: decisão da Rodada 06.
+- Checkout Pro × outras modalidades: decisão da Rodada 07.
 
 ## 7. Testes
 

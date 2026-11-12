@@ -216,3 +216,15 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
   tokens nunca vão ao navegador, a logs ou à auditoria. A query do callback é removida dos logs
   (`safeLogUrl`).
 - Bloqueado em produção enquanto os states estiverem em memória.
+- Rodada 05.1.1: o callback **revalida no banco** que quem iniciou ainda é OWNER ativa antes de
+  qualquer chamada externa (D-062); rebaixada ou desativada → nada é trocado nem gravado.
+- O painel aceita só os quatro resultados de retorno próprios (`Object.hasOwn`), nunca
+  propriedades herdadas como `constructor` ou `__proto__`.
+
+## 14. Testes que mexem em arquivos (Rodada 05.1.1)
+
+- O E2E da conexão OAuth só usa um arquivo de tokens `tokens.json` numa pasta exclusiva da
+  execução, filha direta do tmpdir real do sistema; recusa links simbólicos, `..` e arquivos que
+  já existam, sem tocá-los.
+- A limpeza remove apenas o arquivo comprovadamente criado na execução; nunca há exclusão
+  recursiva. Regras e testes: `scripts/e2e/token-file-guard.mjs` e `.test.mjs`.
