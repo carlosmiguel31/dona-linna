@@ -10,7 +10,11 @@
  *   MELHOR_ENVIO_CLIENT_ID=<E2E_ME_CLIENT_ID>  MELHOR_ENVIO_CLIENT_SECRET=<E2E_ME_CLIENT_SECRET>
  *   MELHOR_ENVIO_REDIRECT_URI=http://127.0.0.1:3333/v1/shipping/melhor-envio/oauth/callback
  *   MELHOR_ENVIO_ADMIN_RETURN_URL=http://localhost:4173/#/configuracoes
- *   MELHOR_ENVIO_TOKEN_FILE=<E2E_ME_TOKEN_FILE>  (arquivo temporário, apagado no início)
+ *   MELHOR_ENVIO_TOKEN_FILE=<E2E_ME_TOKEN_FILE>
+ * E2E_ME_TOKEN_FILE = arquivo de UMA execução, criado por
+ *   `node scripts/e2e/token-file-guard.mjs new` (pasta exclusiva no tmpdir, arquivo tokens.json).
+ *   O script recusa qualquer outro caminho, nunca apaga arquivo preexistente e, no fim, remove só
+ *   o arquivo que a própria execução criou (token-file-guard.mjs).
  *
  *  1 provedor simulado no ar · 2 login OWNER · 3 card "Não conectado" · 4 "Conectar" leva à
  *  tela de autorização (redirecionamento real) com só o escopo shipping-calculate ·
@@ -20,11 +24,12 @@
  *  11 nenhum token/segredo/código na tela, no console ou no log da API.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { ADMIN, ensureTestAdmin } from './test-env.mjs'
+import { assertSafeTokenFile, cleanupTokenFile } from './token-file-guard.mjs'
 
 const env = process.env
 const API = env.E2E_API_URL ?? 'http://127.0.0.1:3333'
@@ -32,18 +37,18 @@ const SHOTS = env.E2E_SCREENSHOTS ?? 'e2e-screenshots'
 const PORT = 4010
 const CLIENT_ID = env.E2E_ME_CLIENT_ID
 const CLIENT_SECRET = env.E2E_ME_CLIENT_SECRET
-const TOKEN_FILE = env.E2E_ME_TOKEN_FILE
 const API_LOG = env.E2E_API_LOG
 const CALLBACK = `${API}/v1/shipping/melhor-envio/oauth/callback`
 mkdirSync(SHOTS, { recursive: true })
 
-if (!CLIENT_ID || !CLIENT_SECRET || !TOKEN_FILE)
+if (!CLIENT_ID || !CLIENT_SECRET || !env.E2E_ME_TOKEN_FILE)
   throw new Error(
     'Defina E2E_ME_CLIENT_ID, E2E_ME_CLIENT_SECRET e E2E_ME_TOKEN_FILE (valores de teste).',
   )
-if (!/e2e/i.test(TOKEN_FILE))
-  throw new Error('Recusado: E2E_ME_TOKEN_FILE precisa ser um arquivo de teste (*e2e*).')
-rmSync(TOKEN_FILE, { force: true })
+// Caminho validado ANTES de qualquer efeito: dentro do tmpdir, pasta exclusiva, sem links,
+// e o arquivo ainda não pode existir (se existir, aborta sem tocar nele).
+const tokenGuard = assertSafeTokenFile(env.E2E_ME_TOKEN_FILE)
+const TOKEN_FILE = tokenGuard.file
 
 // --- Provedor HTTP simulado ----------------------------------------------------------------
 const issued = {
@@ -352,5 +357,6 @@ try {
 } finally {
   await browser.close()
   provider.close()
-  rmSync(TOKEN_FILE, { force: true })
+  const cleaned = cleanupTokenFile(tokenGuard)
+  console.log(`  arquivo de tokens da execução: ${cleaned === 'removed' ? 'removido' : cleaned}`)
 }
