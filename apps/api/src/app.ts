@@ -12,7 +12,7 @@ import { registerErrorHandling } from './plugins/errors.js'
 import { adminRoutes } from './modules/auth/routes.js'
 import { catalogRoutes } from './modules/catalog/routes.js'
 import { checkoutRoutes } from './modules/checkout/quote.js'
-import { shippingPublicRoutes } from './modules/shipping/routes.js'
+import { shippingOAuthCallbackRoutes, shippingPublicRoutes } from './modules/shipping/routes.js'
 import { createShippingService } from './modules/shipping/service.js'
 import { commercialPublicRoutes } from './modules/commercial/public.js'
 import { createAssetUrlBuilder } from './modules/catalog/serializers.js'
@@ -81,7 +81,7 @@ export async function buildApp({
   app.get('/', async () => ({
     name: `${BRAND.name} API`,
     catalogScope: CATALOG_SCOPE,
-    round: '05-shipping',
+    round: '05.1-melhor-envio-oauth',
   }))
 
   const storage = storageOverride ?? createStorage(env)
@@ -109,6 +109,12 @@ export async function buildApp({
     assetUrl: createAssetUrlBuilder(assetsBaseUrl),
     rateLimitPerMinute: env.CHECKOUT_QUOTE_RATE_LIMIT_PER_MINUTE,
     shipping,
+  })
+  await app.register(shippingOAuthCallbackRoutes, {
+    shipping,
+    prisma: db.prisma,
+    returnUrl: env.MELHOR_ENVIO_ADMIN_RETURN_URL,
+    rateLimitPerMinute: env.MELHOR_ENVIO_OAUTH_CALLBACK_RATE_LIMIT_PER_MINUTE,
   })
   await app.register(shippingPublicRoutes, {
     shipping,

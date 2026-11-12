@@ -178,6 +178,11 @@ export function createCallLimiter(maxPerMinute: number, now: () => number = Date
 
 export type MelhorEnvioClientOptions = {
   env: MelhorEnvioEnv
+  /**
+   * SOMENTE TESTES: endereço do provedor HTTP simulado (MELHOR_ENVIO_FAKE_HOST, validado na
+   * configuração: só com MELHOR_ENVIO_ENV=fake e http://127.0.0.1:porta). Opções saem como simulação.
+   */
+  fakeHost?: string
   tokens: TokenStore
   userAgent: string
   timeoutMs: number
@@ -192,7 +197,8 @@ const RETRY_BASE_MS = 300
 const MAX_RETRY_AFTER_MS = 2000
 
 export function createMelhorEnvioClient(o: MelhorEnvioClientOptions): ShippingProvider {
-  const host = MELHOR_ENVIO_HOSTS[o.env]
+  const host = o.fakeHost ?? MELHOR_ENVIO_HOSTS[o.env]
+  const simulated = o.fakeHost !== undefined
   const fetchImpl = o.fetchImpl ?? fetch
   const sleep = o.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
   const allow = createCallLimiter(o.maxCallsPerMinute)
@@ -223,7 +229,7 @@ export function createMelhorEnvioClient(o: MelhorEnvioClientOptions): ShippingPr
   }
 
   return {
-    env: o.env,
+    env: simulated ? 'fake' : o.env,
     async calculate({ fromCep, toCep, products, expectedVolumes, strategy }) {
       let token = await o.tokens.getAccessToken()
       if (!token) throw new ShippingProviderError('not_configured', { reason: 'token' })
@@ -306,6 +312,7 @@ export function createMelhorEnvioClient(o: MelhorEnvioClientOptions): ShippingPr
           allowedServices: o.allowedServices,
           expectedVolumes,
           strategy,
+          simulated,
         })
       }
     },

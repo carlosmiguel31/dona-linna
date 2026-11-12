@@ -109,15 +109,56 @@ const envSchema = z
       .string()
       .optional()
       .transform((v) => (v ? v.trim() : undefined)),
-    /** Credenciais do aplicativo, só para renovar o token (refresh_token). */
+    /**
+     * Credenciais do aplicativo (Área Dev. do Melhor Envio): conexão OAuth pelo painel
+     * (Rodada 05.1) e renovação do token. Client ID = inteiro positivo.
+     */
     MELHOR_ENVIO_CLIENT_ID: z
       .string()
       .optional()
-      .transform((v) => (v ? v.trim() : undefined)),
+      .transform((v) => (v ? v.trim() : undefined))
+      .pipe(
+        z
+          .string()
+          .regex(/^[1-9]\d{0,9}$/, 'MELHOR_ENVIO_CLIENT_ID deve ser um número inteiro positivo')
+          .optional(),
+      ),
     MELHOR_ENVIO_CLIENT_SECRET: z
       .string()
       .optional()
       .transform((v) => (v ? v.trim() : undefined)),
+    /**
+     * URL de callback OAuth cadastrada no aplicativo do Melhor Envio (idêntica). Absoluta,
+     * https, sem query/fragmento e terminando em /v1/shipping/melhor-envio/oauth/callback.
+     * Em homologação local: o endereço https público do túnel que encaminha para a API.
+     */
+    MELHOR_ENVIO_REDIRECT_URI: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.trim() : undefined)),
+    /**
+     * Página do painel para onde a proprietária volta após a autorização (fixa). A origem
+     * precisa estar em ADMIN_ORIGINS. Ex.: http://localhost:5173/#/configuracoes
+     */
+    MELHOR_ENVIO_ADMIN_RETURN_URL: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.trim() : undefined)),
+    /**
+     * SOMENTE TESTES (E2E): endereço http://127.0.0.1:porta de um provedor HTTP simulado.
+     * Aceito apenas com MELHOR_ENVIO_ENV=fake (que já exige banco *_test).
+     */
+    MELHOR_ENVIO_FAKE_HOST: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.trim() : undefined)),
+    /** Callbacks OAuth por IP por minuto. */
+    MELHOR_ENVIO_OAUTH_CALLBACK_RATE_LIMIT_PER_MINUTE: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .default(20),
     /** User-Agent exigido pelo Melhor Envio: "Aplicação (e-mail técnico)". */
     MELHOR_ENVIO_APP_NAME: z.string().trim().min(2).max(60).default('Dona Linna Loja'),
     MELHOR_ENVIO_CONTACT_EMAIL: z
@@ -242,6 +283,26 @@ const envSchema = z
         message: 'defina MELHOR_ENVIO_CLIENT_ID e MELHOR_ENVIO_CLIENT_SECRET juntos',
       })
     }
+    if (env.MELHOR_ENVIO_FAKE_HOST !== undefined) {
+      if (
+        env.MELHOR_ENVIO_ENV !== 'fake' ||
+        !/^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(env.MELHOR_ENVIO_FAKE_HOST)
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MELHOR_ENVIO_FAKE_HOST'],
+          message: 'só com MELHOR_ENVIO_ENV=fake e no formato http://127.0.0.1:porta',
+        })
+    }
+    if (env.MELHOR_ENVIO_REDIRECT_URI !== undefined) {
+      const why = redirectUriProblem(env.MELHOR_ENVIO_REDIRECT_URI, env.MELHOR_ENVIO_ENV === 'fake')
+      if (why) ctx.addIssue({ code: 'custom', path: ['MELHOR_ENVIO_REDIRECT_URI'], message: why })
+    }
+    if (env.MELHOR_ENVIO_ADMIN_RETURN_URL !== undefined) {
+      const why = adminReturnUrlProblem(env.MELHOR_ENVIO_ADMIN_RETURN_URL, env.ADMIN_ORIGINS)
+      if (why)
+        ctx.addIssue({ code: 'custom', path: ['MELHOR_ENVIO_ADMIN_RETURN_URL'], message: why })
+    }
     if (env.NODE_ENV === 'production') {
       if (env.STORAGE_DRIVER !== 'r2') {
         ctx.addIssue({
@@ -278,6 +339,45 @@ const envSchema = z
   })
 
 export type Env = z.infer<typeof envSchema>
+
+/** Caminho fixo do callback OAuth do Melhor Envio na API. */
+export const MELHOR_ENVIO_CALLBACK_PATH = '/v1/shipping/melhor-envio/oauth/callback'
+
+/**
+ * Callback: absoluto, https (http só para 127.0.0.1 no provedor simulado de testes), sem
+ * credenciais, query ou fragmento, e apontando para a rota fixa da API.
+ */
+export function redirectUriProblem(value: string, allowLoopbackHttp: boolean): string | null {
+  let u: URL
+  try {
+    u = new URL(value)
+  } catch {
+    return 'deve ser uma URL absoluta'
+  }
+  const loopback = allowLoopbackHttp && u.protocol === 'http:' && u.hostname === '127.0.0.1'
+  if (u.protocol !== 'https:' && !loopback) return 'deve usar https://'
+  if (u.username || u.password) return 'não pode conter usuário ou senha'
+  if (u.search || u.hash || value.includes('?') || value.includes('#'))
+    return 'não pode conter query (?) nem fragmento (#)'
+  if (u.pathname !== MELHOR_ENVIO_CALLBACK_PATH)
+    return `o caminho deve ser exatamente ${MELHOR_ENVIO_CALLBACK_PATH}`
+  return null
+}
+
+/** Retorno ao painel: URL absoluta fixa cuja origem é uma das ADMIN_ORIGINS; sem query. */
+export function adminReturnUrlProblem(value: string, adminOrigins: string[]): string | null {
+  let u: URL
+  try {
+    u = new URL(value)
+  } catch {
+    return 'deve ser uma URL absoluta'
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'deve usar http(s)://'
+  if (u.username || u.password) return 'não pode conter usuário ou senha'
+  if (u.search || value.includes('?')) return 'não pode conter query (?)'
+  if (!adminOrigins.includes(u.origin)) return 'a origem precisa estar em ADMIN_ORIGINS'
+  return null
+}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source)

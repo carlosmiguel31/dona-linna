@@ -1,5 +1,6 @@
 import { chmod, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { z } from 'zod'
 
 /**
  * Tokens do Melhor Envio (OAuth 2.0). O access_token vale 30 dias e o refresh_token 45
@@ -48,6 +49,50 @@ export class TokenRefreshError extends Error {
   }
 }
 
+/** Falha na troca do código de autorização (Rodada 05.1). Nunca carrega corpo nem tokens. */
+export class OAuthExchangeError extends Error {
+  constructor(readonly kind: 'not_configured' | 'rejected' | 'unavailable' | 'invalid_response') {
+    super(`autorização do Melhor Envio: ${kind}`)
+    this.name = 'OAuthExchangeError'
+  }
+}
+
+/** Limites generosos; o Melhor Envio emite JWT (access) e um token opaco (refresh). */
+const tokenString = z
+  .string()
+  .min(20)
+  .max(8192)
+  .regex(/^[A-Za-z0-9\-._~+/=]+$/)
+
+/**
+ * Resposta de /oauth/token: token_type (Bearer), expires_in (segundos; 2592000 = 30 dias),
+ * access_token e refresh_token (documentação oficial "Solicitação do token").
+ */
+export const oauthTokenResponseSchema = z.looseObject({
+  token_type: z
+    .string()
+    .refine((v) => v.toLowerCase() === 'bearer')
+    .optional(),
+  access_token: tokenString,
+  refresh_token: tokenString,
+  expires_in: z
+    .number()
+    .int()
+    .positive()
+    .max(90 * 86400),
+})
+
+/** Valida o corpo e calcula expires_at. Inválido → null (nunca devolve o motivo com valores). */
+export function parseTokenResponse(body: unknown, now: Date): StoredTokens | null {
+  const r = oauthTokenResponseSchema.safeParse(body)
+  if (!r.success) return null
+  return {
+    access_token: r.data.access_token,
+    refresh_token: r.data.refresh_token,
+    expires_at: new Date(now.getTime() + r.data.expires_in * 1000).toISOString(),
+  }
+}
+
 export type TokenStoreOptions = {
   file: string
   envToken?: string | undefined
@@ -66,6 +111,13 @@ export function createTokenStore(opts: TokenStoreOptions) {
   const now = opts.now ?? (() => new Date())
   let cached: { mtimeMs: number; tokens: StoredTokens } | null = null
   let inflight: Promise<string> | null = null
+  /** Serializa gravações (renovação × nova autorização) para nenhuma sobrescrever a outra. */
+  let writeChain: Promise<unknown> = Promise.resolve()
+  const serialized = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = writeChain.then(fn, fn)
+    writeChain = run.catch(() => undefined)
+    return run
+  }
 
   async function readFileTokens(): Promise<StoredTokens | null> {
     let st
@@ -110,7 +162,7 @@ export function createTokenStore(opts: TokenStoreOptions) {
   /** Troca o refresh_token por um novo par. Uma renovação por vez (single-flight). */
   async function refresh(): Promise<string> {
     if (inflight) return inflight
-    inflight = (async () => {
+    inflight = serialized(async () => {
       const cur = await current()
       if (!cur || !canRefresh(cur.tokens, cur.source))
         throw new TokenRefreshError('not_refreshable')
@@ -152,13 +204,60 @@ export function createTokenStore(opts: TokenStoreOptions) {
         expires_at: expiresIn ? new Date(now().getTime() + expiresIn * 1000).toISOString() : null,
       })
       return body.access_token
-    })().finally(() => {
+    }).finally(() => {
       inflight = null
     })
     return inflight
   }
 
+  /**
+   * Troca o código de autorização pelo primeiro par de tokens (grant_type=authorization_code).
+   * O par anterior só é substituído depois de uma resposta válida (escrita atômica).
+   */
+  async function exchangeCode(input: { code: string; redirectUri: string }): Promise<{
+    expiresAt: string
+  }> {
+    if (!opts.clientId || !opts.clientSecret) throw new OAuthExchangeError('not_configured')
+    return serialized(async () => {
+      let res: Response
+      try {
+        res = await fetchImpl(`${opts.host}/oauth/token`, {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'content-type': 'application/json',
+            'user-agent': opts.userAgent,
+          },
+          body: JSON.stringify({
+            grant_type: 'authorization_code',
+            client_id: Number(opts.clientId),
+            client_secret: opts.clientSecret,
+            redirect_uri: input.redirectUri,
+            code: input.code,
+          }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(opts.timeoutMs),
+        })
+      } catch {
+        throw new OAuthExchangeError('unavailable')
+      }
+      if (res.status === 400 || res.status === 401) throw new OAuthExchangeError('rejected')
+      if (!res.ok) throw new OAuthExchangeError('unavailable')
+      let body: unknown
+      try {
+        body = await res.json()
+      } catch {
+        throw new OAuthExchangeError('invalid_response')
+      }
+      const tokens = parseTokenResponse(body, now())
+      if (!tokens) throw new OAuthExchangeError('invalid_response')
+      await writeTokens(tokens)
+      return { expiresAt: tokens.expires_at! }
+    })
+  }
+
   return {
+    exchangeCode,
     /** Token para a próxima chamada; renova antes de vencer quando possível. */
     async getAccessToken(): Promise<string | null> {
       const cur = await current()

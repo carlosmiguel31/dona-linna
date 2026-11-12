@@ -18,7 +18,25 @@ import {
 } from './melhor-envio.js'
 import { buildPackages, type PackItem, type PackingStrategy } from './packaging.js'
 import { itemsHash, packHash, signSelection, verifySelection } from './selection.js'
-import { createTokenStore, type TokenStore } from './token-store.js'
+import { createOAuthStateStore, OAuthStateError } from './oauth-state.js'
+import { createTokenStore, OAuthExchangeError, type TokenStore } from './token-store.js'
+
+/** Único escopo solicitado: cotação de frete. Nada de etiquetas, carrinho ou dados da conta. */
+export const MELHOR_ENVIO_OAUTH_SCOPE = 'shipping-calculate'
+export const AUTHORIZE_PATH = '/oauth/authorize'
+
+export type OAuthOutcome =
+  'connected' | 'denied' | 'invalid_state' | 'expired' | 'replayed' | 'failed'
+
+export type OAuthCompletion = {
+  outcome: OAuthOutcome
+  /** Administradora associada ao state (null se o state não for válido). */
+  adminUserId: string | null
+  /** Motivo técnico curto para auditoria/log (sem valores). */
+  reason: string
+}
+
+const CODE_RE = /^[A-Za-z0-9\-._~+/=]{8,2048}$/
 
 /** Mensagens públicas (nunca detalhes internos, tokens ou respostas do provedor). */
 export const SHIPPING_MESSAGES = {
@@ -134,24 +152,28 @@ export function createShippingService(deps: ShippingDeps) {
   const cfg = shippingConfigFrom(deps.env)
   const now = deps.now ?? (() => new Date())
   const userAgent = `${deps.env.MELHOR_ENVIO_APP_NAME} (${cfg.contactEmail ?? 'sem-contato'})`
+  // Provedor HTTP simulado (somente testes): só existe com MELHOR_ENVIO_ENV=fake (env.ts).
+  const fakeHost = cfg.env === 'fake' ? (deps.env.MELHOR_ENVIO_FAKE_HOST ?? null) : null
+  const host = cfg.env === 'fake' ? fakeHost : MELHOR_ENVIO_HOSTS[cfg.env]
   let tokens: TokenStore | null = null
   let provider: ShippingProvider | null = deps.provider ?? null
   if (!provider) {
-    if (cfg.env === 'fake') provider = createFakeProvider()
+    if (cfg.env === 'fake' && !fakeHost) provider = createFakeProvider()
     else {
       tokens = createTokenStore({
         file: deps.env.MELHOR_ENVIO_TOKEN_FILE,
         envToken: deps.env.MELHOR_ENVIO_ACCESS_TOKEN,
         clientId: deps.env.MELHOR_ENVIO_CLIENT_ID,
         clientSecret: deps.env.MELHOR_ENVIO_CLIENT_SECRET,
-        host: MELHOR_ENVIO_HOSTS[cfg.env],
+        host: host!,
         userAgent,
         timeoutMs: deps.env.MELHOR_ENVIO_TIMEOUT_MS,
         ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
         now,
       })
       provider = createMelhorEnvioClient({
-        env: cfg.env,
+        env: cfg.env === 'fake' ? 'sandbox' : cfg.env,
+        ...(fakeHost ? { fakeHost } : {}),
         tokens,
         userAgent,
         timeoutMs: deps.env.MELHOR_ENVIO_TIMEOUT_MS,
@@ -168,6 +190,26 @@ export function createShippingService(deps: ShippingDeps) {
   const cache = new TtlCache<CarrierQuote>(cacheTtlMs, 500, () => now().getTime())
 
   const configured = () => cfg.missing.length === 0 && cfg.originCep !== null && cfg.secret !== null
+
+  // --- Conexão OAuth (Rodada 05.1) -----------------------------------------------------------
+  const states = createOAuthStateStore({ now: () => now().getTime() })
+  function oauthAvailability() {
+    const missing: string[] = []
+    if (!deps.env.MELHOR_ENVIO_CLIENT_ID) missing.push('MELHOR_ENVIO_CLIENT_ID')
+    if (!deps.env.MELHOR_ENVIO_CLIENT_SECRET) missing.push('MELHOR_ENVIO_CLIENT_SECRET')
+    if (!deps.env.MELHOR_ENVIO_REDIRECT_URI) missing.push('MELHOR_ENVIO_REDIRECT_URI')
+    if (!deps.env.MELHOR_ENVIO_ADMIN_RETURN_URL) missing.push('MELHOR_ENVIO_ADMIN_RETURN_URL')
+    if (cfg.env !== 'fake' && !cfg.contactEmail) missing.push('MELHOR_ENVIO_CONTACT_EMAIL')
+    // Estados pendentes ficam na memória do processo: com várias instâncias, o callback pode
+    // cair em outra. Bloqueado em produção até existir armazenamento compartilhado/persistente.
+    const blocked: 'production_requires_shared_state' | 'no_token_store' | null =
+      deps.env.NODE_ENV === 'production'
+        ? 'production_requires_shared_state'
+        : !tokens
+          ? 'no_token_store'
+          : null
+    return { available: missing.length === 0 && blocked === null, missing, blocked }
+  }
 
   function contextFor(pack: PackItem[], items: ShippingQuoteRequest['items'], destCep: string) {
     const packed = buildPackages(pack, cfg.strategy)
@@ -278,8 +320,98 @@ export function createShippingService(deps: ShippingDeps) {
       return { status: 'selected', cep, option: r.option, expiresAt: r.expiresAt.toISOString() }
     },
 
+    /**
+     * Inicia a conexão: gera o state (uso único, 10 min) e monta a URL oficial
+     * {host}/oauth/authorize. Só a URL volta ao painel; nenhum segredo.
+     */
+    startAuthorization(adminUserId: string): { authorizeUrl: string; expiresAt: string } {
+      const a = oauthAvailability()
+      if (!a.available || !tokens || !host)
+        throw new AppError(
+          503,
+          'SERVICE_UNAVAILABLE',
+          'A conexão com o Melhor Envio não está disponível: configuração incompleta no servidor.',
+        )
+      let issued
+      try {
+        issued = states.issue(adminUserId)
+      } catch (err) {
+        if (err instanceof OAuthStateError)
+          throw new AppError(
+            429,
+            'RATE_LIMITED',
+            'Muitas tentativas de conexão em andamento. Aguarde alguns minutos.',
+          )
+        throw err
+      }
+      const params = new URLSearchParams({
+        client_id: deps.env.MELHOR_ENVIO_CLIENT_ID!,
+        redirect_uri: deps.env.MELHOR_ENVIO_REDIRECT_URI!,
+        response_type: 'code',
+        state: issued.state,
+        scope: MELHOR_ENVIO_OAUTH_SCOPE,
+      })
+      return {
+        authorizeUrl: `${host}${AUTHORIZE_PATH}?${params.toString()}`,
+        expiresAt: issued.expiresAt.toISOString(),
+      }
+    },
+
+    /**
+     * Callback: consome o state (sempre, mesmo em erro), troca o code pelos tokens e grava o
+     * par novo. Em qualquer falha o par anterior permanece intacto.
+     */
+    async completeAuthorization(q: {
+      code?: string | undefined
+      state?: string | undefined
+      error?: string | undefined
+    }): Promise<OAuthCompletion> {
+      const st = states.consume(q.state)
+      if (!st.ok) {
+        const outcome: OAuthOutcome =
+          st.reason === 'expired'
+            ? 'expired'
+            : st.reason === 'replayed'
+              ? 'replayed'
+              : 'invalid_state'
+        return { outcome, adminUserId: null, reason: `state_${st.reason}` }
+      }
+      const adminUserId = st.adminUserId
+      if (q.error !== undefined)
+        return {
+          outcome: q.error === 'access_denied' ? 'denied' : 'failed',
+          adminUserId,
+          reason: q.error === 'access_denied' ? 'provider_denied' : 'provider_error',
+        }
+      if (!q.code || !CODE_RE.test(q.code))
+        return { outcome: 'failed', adminUserId, reason: 'code_missing' }
+      if (!tokens || !oauthAvailability().available)
+        return { outcome: 'failed', adminUserId, reason: 'not_configured' }
+      try {
+        await tokens.exchangeCode({
+          code: q.code,
+          redirectUri: deps.env.MELHOR_ENVIO_REDIRECT_URI!,
+        })
+      } catch (err) {
+        if (err instanceof OAuthExchangeError)
+          return { outcome: 'failed', adminUserId, reason: `exchange_${err.kind}` }
+        deps.log.error({ shipping: 'oauth_exchange_write_failed' }, 'falha ao gravar os tokens')
+        return { outcome: 'failed', adminUserId, reason: 'exchange_storage' }
+      }
+      // Outra conta pode ter outros preços: cotações em cache deixam de valer.
+      cache.clear()
+      return { outcome: 'connected', adminUserId, reason: 'ok' }
+    },
+
     /** Estado operacional para o painel (sem valores secretos). */
     async status() {
+      const tokenStatus = tokens
+        ? await tokens.status()
+        : { source: cfg.env === 'fake' ? 'fake' : 'none', expiresAt: null, refreshable: false }
+      const expired =
+        tokenStatus.expiresAt !== null &&
+        new Date(tokenStatus.expiresAt).getTime() <= now().getTime()
+      const oauth = oauthAvailability()
       return {
         provider: cfg.env,
         host: cfg.env === 'fake' ? null : MELHOR_ENVIO_HOSTS[cfg.env],
@@ -289,9 +421,20 @@ export function createShippingService(deps: ShippingDeps) {
         strategy: cfg.strategy,
         services: cfg.allowedServices,
         ttlSeconds: cfg.ttlSeconds,
-        token: tokens
-          ? await tokens.status()
-          : { source: cfg.env === 'fake' ? 'fake' : 'none', expiresAt: null, refreshable: false },
+        token: tokenStatus,
+        connection: {
+          state:
+            tokenStatus.source === 'fake'
+              ? ('simulated' as const)
+              : tokenStatus.source === 'none'
+                ? ('not_connected' as const)
+                : expired
+                  ? ('expired' as const)
+                  : ('connected' as const),
+          expiresAt: tokenStatus.expiresAt,
+          autoRefresh: tokenStatus.refreshable,
+        },
+        oauth: { available: oauth.available, missing: oauth.missing, blocked: oauth.blocked },
       }
     },
 
