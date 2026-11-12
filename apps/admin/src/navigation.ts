@@ -18,7 +18,7 @@ export const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
     section: 'Geral',
     items: [
       { id: 'inicio', label: 'Início' },
-      { id: 'painel', label: 'Indicadores', permission: 'reports:read', round: '07' },
+      { id: 'painel', label: 'Indicadores', permission: 'reports:read', round: '09' },
     ],
   },
   {
@@ -32,8 +32,8 @@ export const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Vendas',
     items: [
-      { id: 'pedidos', label: 'Pedidos', permission: 'orders:read', round: 'futura' },
-      { id: 'clientes', label: 'Clientes', permission: 'customers:read', round: '07' },
+      { id: 'pedidos', label: 'Pedidos', permission: 'orders:read', round: '06' },
+      { id: 'clientes', label: 'Clientes', permission: 'customers:read', round: '09' },
     ],
   },
   {
@@ -48,10 +48,12 @@ export const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
     section: 'Loja',
     items: [
       { id: 'administradores', label: 'Administradores', permission: 'admins:manage' },
-      { id: 'frete', label: 'Frete', permission: 'settings:write', round: '04' },
+      // Estado e conexão do frete: Configurações → Frete (Rodadas 05/05.1). Operação (etiquetas,
+      // rastreio): Rodada 08.
+      { id: 'frete', label: 'Frete', permission: 'settings:write', round: '08' },
       { id: 'configuracoes', label: 'Configurações', permission: 'settings:read' },
       { id: 'paginas', label: 'Páginas institucionais', permission: 'settings:read' },
-      { id: 'auditoria', label: 'Auditoria', permission: 'audit:read', round: '07' },
+      { id: 'auditoria', label: 'Auditoria', permission: 'audit:read', round: '09' },
     ],
   },
 ]

@@ -16,6 +16,7 @@ import {
 } from '../../components/ui'
 import { request } from '../../lib/api'
 import { browser } from '../../lib/browser'
+import { parseReturnResult, RETURN_NOTICE, type ReturnResult } from '../../lib/melhor-envio-return'
 import { dateTime } from '../../lib/format'
 import { fieldErrors } from '../../lib/forms'
 import { errorMessage, useLoad } from '../../lib/useLoad'
@@ -246,24 +247,8 @@ const PROVIDER_LABEL = {
   fake: 'Simulado (somente testes)',
 } as const
 
-/** Resultado do retorno do Melhor Envio (?melhorEnvio=…): mensagens genéricas. */
-const RETURN_NOTICE = {
-  connected: { tone: 'success', text: 'Melhor Envio conectado.' },
-  denied: { tone: 'warning', text: 'A autorização foi cancelada no Melhor Envio.' },
-  expired: {
-    tone: 'warning',
-    text: 'O pedido de conexão expirou. Clique em conectar e conclua em até 10 minutos.',
-  },
-  failed: {
-    tone: 'danger',
-    text: 'Não foi possível concluir a conexão com o Melhor Envio. Tente novamente.',
-  },
-} as const
-type ReturnResult = keyof typeof RETURN_NOTICE
-
 function readReturnResult(): ReturnResult | null {
-  const v = new URLSearchParams(window.location.search).get('melhorEnvio')
-  return v && v in RETURN_NOTICE ? (v as ReturnResult) : null
+  return parseReturnResult(new URLSearchParams(window.location.search).get('melhorEnvio'))
 }
 
 /**

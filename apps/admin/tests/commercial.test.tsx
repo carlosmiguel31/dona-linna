@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 import { browser } from '../src/lib/browser'
+import { parseReturnResult } from '../src/lib/melhor-envio-return'
 
 /** Administração comercial com fetch simulado (dados de TESTE). Regras reais: integração da API. */
 
@@ -718,6 +719,24 @@ describe('conexão com o Melhor Envio (Rodada 05.1)', () => {
     expect(note).toHaveTextContent(text)
     await waitFor(() => expect(window.location.search).toBe(''))
     expect(window.location.hash).toBe('#/configuracoes')
+  })
+
+  it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf', 'CONNECTED', ''])(
+    'retorno ?melhorEnvio=%s (herdado/desconhecido) é ignorado sem erro',
+    async (value) => {
+      window.history.replaceState(null, '', `/?melhorEnvio=${encodeURIComponent(value)}`)
+      await start('/configuracoes')
+      const box = await screen.findByTestId('melhor-envio-connection')
+      expect(box).toHaveTextContent('Não conectado')
+      expect(screen.queryByTestId('melhor-envio-return')).not.toBeInTheDocument()
+    },
+  )
+
+  it('parseReturnResult aceita exclusivamente os quatro estados', () => {
+    for (const ok of ['connected', 'denied', 'expired', 'failed'])
+      expect(parseReturnResult(ok)).toBe(ok)
+    for (const bad of ['constructor', 'toString', '__proto__', 'x', '', null])
+      expect(parseReturnResult(bad)).toBeNull()
   })
 
   it('valor de retorno desconhecido é ignorado', async () => {
