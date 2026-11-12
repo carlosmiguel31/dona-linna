@@ -13,8 +13,9 @@
  *   MELHOR_ENVIO_TOKEN_FILE=<E2E_ME_TOKEN_FILE>
  * E2E_ME_TOKEN_FILE = arquivo de UMA execução, criado por
  *   `node scripts/e2e/token-file-guard.mjs new` (pasta exclusiva no tmpdir, arquivo tokens.json).
- *   O script recusa qualquer outro caminho, nunca apaga arquivo preexistente e, no fim, remove só
- *   o arquivo que a própria execução criou (token-file-guard.mjs).
+ *   O script recusa qualquer outro caminho e nunca apaga arquivo preexistente. No fim, remove só o
+ *   arquivo cuja identidade (pasta + arquivo) registrou nesta execução; na dúvida, ou fora do
+ *   Linux, NÃO apaga e informa o caminho para remoção manual (token-file-guard.mjs, fail-closed).
  *
  *  1 provedor simulado no ar · 2 login OWNER · 3 card "Não conectado" · 4 "Conectar" leva à
  *  tela de autorização (redirecionamento real) com só o escopo shipping-calculate ·
@@ -29,7 +30,11 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { ADMIN, ensureTestAdmin } from './test-env.mjs'
-import { assertSafeTokenFile, cleanupTokenFile } from './token-file-guard.mjs'
+import {
+  assertSafeTokenFile,
+  cleanupTokenFile,
+  recordCreatedTokenFile,
+} from './token-file-guard.mjs'
 
 const env = process.env
 const API = env.E2E_API_URL ?? 'http://127.0.0.1:3333'
@@ -47,7 +52,7 @@ if (!CLIENT_ID || !CLIENT_SECRET || !env.E2E_ME_TOKEN_FILE)
   )
 // Caminho validado ANTES de qualquer efeito: dentro do tmpdir, pasta exclusiva, sem links,
 // e o arquivo ainda não pode existir (se existir, aborta sem tocar nele).
-const tokenGuard = assertSafeTokenFile(env.E2E_ME_TOKEN_FILE)
+let tokenGuard = assertSafeTokenFile(env.E2E_ME_TOKEN_FILE)
 const TOKEN_FILE = tokenGuard.file
 
 // --- Provedor HTTP simulado ----------------------------------------------------------------
@@ -242,6 +247,8 @@ try {
   await shot(page, 'painel-conectado')
 
   console.log('7. Tokens só no servidor')
+  // Identidade do arquivo que a API gravou NESTA execução (base da limpeza segura).
+  tokenGuard = recordCreatedTokenFile(tokenGuard)
   const saved = JSON.parse(readFileSync(TOKEN_FILE, 'utf8'))
   check(
     issued.access.has(saved.access_token) && saved.refresh_token && saved.expires_at,
@@ -358,5 +365,12 @@ try {
   await browser.close()
   provider.close()
   const cleaned = cleanupTokenFile(tokenGuard)
-  console.log(`  arquivo de tokens da execução: ${cleaned === 'removed' ? 'removido' : cleaned}`)
+  if (cleaned.result === 'removed') console.log('  arquivo de tokens da execução: removido')
+  else if (cleaned.result === 'absent')
+    console.log('  arquivo de tokens da execução: não foi criado')
+  else
+    console.log(
+      `  arquivo de tokens NÃO removido (${cleaned.reason}). Contém só tokens de TESTE do ` +
+        `provedor simulado; confira e remova manualmente: ${tokenGuard.file}`,
+    )
 }

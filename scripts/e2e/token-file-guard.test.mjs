@@ -1,17 +1,26 @@
 /**
- * Testes da proteção do arquivo de tokens do E2E (Rodada 05.1.1). `node --test`.
- * Tudo acontece em diretórios temporários criados aqui; nada fora deles é tocado.
+ * Testes da proteção do arquivo de tokens do E2E (Rodadas 05.1.1 e 05.1.1.2). `node --test`.
+ *
+ * Tudo acontece em pastas temporárias criadas aqui. Cada cenário com arquivo "externo" confere a
+ * EXISTÊNCIA e o CONTEÚDO desse arquivo depois da limpeza — não só o retorno da função.
+ *
+ * Plataformas: a exclusão ancorada no descritor da pasta só existe no Linux. Em Windows/macOS a
+ * limpeza é sempre recusada (fail-closed) e estes testes verificam isso. Links simbólicos no
+ * Windows exigem Modo de Desenvolvedor/admin: sem permissão, esses casos são pulados com aviso, e
+ * a cobertura equivalente vem dos casos de junction (sem privilégio) e de troca de pasta.
  */
 import assert from 'node:assert/strict'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
-  existsSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,28 +29,59 @@ import {
   RUN_DIR_PREFIX,
   TOKEN_FILE_NAME,
   UnsafeTokenFileError,
+  anchoredDeleteSupported,
   assertSafeTokenFile,
   cleanupTokenFile,
   createRunTokenFile,
+  recordCreatedTokenFile,
 } from './token-file-guard.mjs'
 
+const ANCHORED = anchoredDeleteSupported()
+const TMP = realpathSync(tmpdir())
 const cleanup = []
 after(() => {
-  for (const d of cleanup) rmSync(d, { recursive: true, force: true }) // só pastas criadas aqui
+  // Remove só pastas criadas por este arquivo de teste.
+  for (const d of cleanup.reverse()) rmSync(d, { recursive: true, force: true })
 })
+const track = (p) => (cleanup.push(p), p)
 const refused = (fn, re) =>
   assert.throws(fn, (e) => e instanceof UnsafeTokenFileError && re.test(e.message))
-// Um "tmpdir" falso, isolado, para os casos que precisam de algo FORA do tmpdir válido.
-const sandbox = () => {
-  const d = mkdtempSync(join(realpathSync(tmpdir()), 'dl-guard-test-'))
-  cleanup.push(d)
-  return d
+/** Pasta "externa" com um tokens.json importante (o que NUNCA pode ser apagado). */
+function externalTokens(content = `EXTERNO-${Math.random().toString(36).slice(2)}`) {
+  const dir = track(mkdtempSync(join(TMP, 'dl-externo-')))
+  const file = join(dir, TOKEN_FILE_NAME)
+  writeFileSync(file, content)
+  return { dir, file, content }
 }
+const intact = (ext) => {
+  assert.equal(existsSync(ext.file), true, 'arquivo externo precisa continuar existindo')
+  assert.equal(readFileSync(ext.file, 'utf8'), ext.content, 'conteúdo externo inalterado')
+}
+/** Execução legítima: pasta validada, "API" grava o arquivo, identidade registrada. */
+function legitRun(content = '{"access_token":"token-de-teste-da-execucao"}') {
+  const { dir, file } = createRunTokenFile()
+  track(dir)
+  const guard = assertSafeTokenFile(file)
+  writeFileSync(file, content)
+  return { dir, file, guard: recordCreatedTokenFile(guard) }
+}
+/** Link simbólico/junction; no Windows sem privilégio devolve false (caso pulado). */
+function trySymlink(target, path, type) {
+  try {
+    symlinkSync(target, path, type)
+    track(path)
+    return true
+  } catch (err) {
+    if (process.platform === 'win32' && err.code === 'EPERM') return false
+    throw err
+  }
+}
+const expectRefused = (r) => assert.equal(r.result, 'refused', JSON.stringify(r))
 
-describe('assertSafeTokenFile', () => {
-  it('1. caminho com "e2e" fora do tmpdir é recusado', () => {
-    const outside = sandbox() // fora do "tmp" informado abaixo
-    const fakeTmp = sandbox()
+describe('validação inicial (assertSafeTokenFile)', () => {
+  it('caminho externo ao tmpdir é recusado (mesmo contendo "e2e")', () => {
+    const outside = track(mkdtempSync(join(TMP, 'dl-guard-fora-')))
+    const fakeTmp = track(mkdtempSync(join(TMP, 'dl-guard-tmp-')))
     const dir = join(outside, `${RUN_DIR_PREFIX}abc`)
     mkdirSync(dir)
     refused(
@@ -49,92 +89,250 @@ describe('assertSafeTokenFile', () => {
       /filho direto do tmpdir/,
     )
     refused(() => assertSafeTokenFile('/home/qualquer/e2e/tokens.json'), /não existe|tmpdir/)
-    refused(() => assertSafeTokenFile(join(dir, 'melhor-envio-e2e.json')), /tokens\.json/)
   })
 
-  it('2. arquivo preexistente: recusado e preservado byte a byte', () => {
+  it('caminho com ".." é recusado', () => {
+    const { dir } = createRunTokenFile()
+    track(dir)
+    refused(() => assertSafeTokenFile(`${dir}/../../etc/${TOKEN_FILE_NAME}`), /\.\./)
+    refused(() => assertSafeTokenFile(`${dir}/../${RUN_DIR_PREFIX}x/${TOKEN_FILE_NAME}`), /\.\./)
+    refused(() => assertSafeTokenFile(`${dir}\\..\\${TOKEN_FILE_NAME}`), /\.\.|tokens\.json/)
+    refused(
+      () => assertSafeTokenFile(join(dir, '..', '..', 'etc', TOKEN_FILE_NAME)),
+      /filho direto|não existe/,
+    )
+  })
+
+  it('nome diferente de tokens.json é recusado', () => {
+    const { dir } = createRunTokenFile()
+    track(dir)
+    for (const name of ['melhor-envio-e2e.json', 'tokens.json.bak', 'TOKENS.JSON'])
+      refused(() => assertSafeTokenFile(join(dir, name)), /tokens\.json/)
+  })
+
+  it('pasta sem o prefixo exclusivo ou que não é filha direta do tmpdir é recusada', () => {
+    const other = track(mkdtempSync(join(TMP, 'dl-outro-')))
+    refused(() => assertSafeTokenFile(join(other, TOKEN_FILE_NAME)), /começar com/)
+    const { dir } = createRunTokenFile()
+    track(dir)
+    const nested = join(dir, `${RUN_DIR_PREFIX}neto`)
+    mkdirSync(nested)
+    refused(() => assertSafeTokenFile(join(nested, TOKEN_FILE_NAME)), /filho direto/)
+  })
+
+  it('arquivo preexistente: recusado e preservado byte a byte', () => {
     const { dir, file } = createRunTokenFile()
-    cleanup.push(dir)
+    track(dir)
     const original = Buffer.from('{"access_token":"conteudo-preexistente"}\n')
     writeFileSync(file, original)
     refused(() => assertSafeTokenFile(file), /já existe/)
     assert.deepEqual(readFileSync(file), original)
   })
 
-  it('3. tentativa de escapar do diretório permitido é recusada', () => {
-    const { dir } = createRunTokenFile()
-    cleanup.push(dir)
-    refused(() => assertSafeTokenFile(`${dir}/../../etc/${TOKEN_FILE_NAME}`), /\.\./)
-    refused(() => assertSafeTokenFile(`${dir}\\..\\${TOKEN_FILE_NAME}`), /\.\.|tokens\.json/)
-    // Mesmo já normalizado (sem ".."), o destino fora do tmpdir é recusado.
-    refused(
-      () => assertSafeTokenFile(join(dir, '..', '..', 'etc', TOKEN_FILE_NAME)),
-      /filho direto|não existe/,
-    )
-    refused(() => assertSafeTokenFile(`${dir}/../${RUN_DIR_PREFIX}x/${TOKEN_FILE_NAME}`), /\.\./)
-    // Filho do tmpdir, mas sem o prefixo exclusivo.
-    const other = mkdtempSync(join(realpathSync(tmpdir()), 'dl-outro-'))
-    cleanup.push(other)
-    refused(() => assertSafeTokenFile(join(other, TOKEN_FILE_NAME)), /começar com/)
-    // Neto do tmpdir (não é filho direto).
-    const nested = join(dir, `${RUN_DIR_PREFIX}neto`)
-    mkdirSync(nested)
-    refused(() => assertSafeTokenFile(join(nested, TOKEN_FILE_NAME)), /filho direto/)
-  })
-
-  it('4. caminho válido: só o arquivo criado na execução é removido', () => {
+  it('arquivo e pasta como link simbólico são recusados', (t) => {
     const { dir, file } = createRunTokenFile()
-    cleanup.push(dir)
-    const guard = assertSafeTokenFile(file)
-    assert.equal(guard.file, file)
-    const sibling = join(dir, 'outro-arquivo.txt')
-    writeFileSync(sibling, 'não pode sumir')
-    writeFileSync(file, '{"access_token":"criado-pelo-teste"}') // simula a API gravando
-    assert.equal(cleanupTokenFile(guard), 'removed')
-    assert.equal(existsSync(file), false)
-    assert.equal(readFileSync(sibling, 'utf8'), 'não pode sumir')
-    assert.equal(existsSync(dir), true) // não vazio: diretório preservado (sem recursão)
-    // Sem arquivo: nada a fazer; diretório vazio sai sem recursão.
-    rmSync(sibling)
-    const g2 = assertSafeTokenFile(file)
-    assert.equal(cleanupTokenFile(g2), 'absent')
-    assert.equal(existsSync(dir), false)
-  })
-
-  it('5. link simbólico: recusado (arquivo e diretório)', () => {
-    const { dir, file } = createRunTokenFile()
-    cleanup.push(dir)
-    const target = join(sandbox(), 'importante.json')
-    writeFileSync(target, 'importante')
-    symlinkSync(target, file)
+    track(dir)
+    const ext = externalTokens()
+    if (!trySymlink(ext.file, file, 'file')) return t.skip('Windows sem privilégio de symlink')
     refused(() => assertSafeTokenFile(file), /link simbólico/)
-    assert.equal(readFileSync(target, 'utf8'), 'importante')
-
-    // Diretório "da execução" que é link para fora do tmpdir.
-    const real = sandbox()
-    const linkDir = join(realpathSync(tmpdir()), `${RUN_DIR_PREFIX}link-${process.pid}`)
-    symlinkSync(real, linkDir, 'dir')
-    cleanup.push(linkDir)
+    intact(ext)
+    const linkDir = join(TMP, `${RUN_DIR_PREFIX}link-${process.pid}`)
+    if (!trySymlink(ext.dir, linkDir, 'dir')) return t.skip('Windows sem privilégio de symlink')
     refused(() => assertSafeTokenFile(join(linkDir, TOKEN_FILE_NAME)), /link simbólico/)
+    intact(ext)
   })
 
-  it('limpeza recusa arquivo trocado por link durante a execução', () => {
-    const { dir, file } = createRunTokenFile()
-    cleanup.push(dir)
-    const guard = assertSafeTokenFile(file)
-    const target = join(sandbox(), 'alvo.json')
-    writeFileSync(target, 'alvo')
-    symlinkSync(target, file)
-    assert.equal(cleanupTokenFile(guard), 'refused')
-    assert.equal(readFileSync(target, 'utf8'), 'alvo')
-  })
-
-  it('limpeza recusa arquivo anterior ao início da execução', () => {
-    const { dir, file } = createRunTokenFile()
-    cleanup.push(dir)
-    const guard = { ...assertSafeTokenFile(file), startedAtMs: Date.now() + 60_000 }
-    writeFileSync(file, 'antigo')
-    assert.equal(cleanupTokenFile(guard), 'refused')
-    assert.equal(readFileSync(file, 'utf8'), 'antigo')
+  it('pasta como junction é recusada (junction no Windows; link de pasta nos demais)', () => {
+    const ext = externalTokens()
+    unlinkSync(ext.file)
+    const junction = join(TMP, `${RUN_DIR_PREFIX}junction-${process.pid}`)
+    symlinkSync(ext.dir, junction, 'junction') // junction não exige privilégio no Windows
+    track(junction)
+    refused(() => assertSafeTokenFile(join(junction, TOKEN_FILE_NAME)), /link simbólico/)
   })
 })
+
+describe('limpeza (cleanupTokenFile)', () => {
+  it('arquivo legítimo da execução: limpeza permitida (Linux) ou recusada (fail-closed)', () => {
+    const { dir, file, guard } = legitRun()
+    const sibling = join(dir, 'outro-arquivo.txt')
+    writeFileSync(sibling, 'não pode sumir')
+    const r = cleanupTokenFile(guard)
+    if (ANCHORED) {
+      assert.deepEqual(r, { result: 'removed', reason: 'ok' })
+      assert.equal(existsSync(file), false)
+    } else {
+      assert.deepEqual(r, { result: 'refused', reason: 'platform_without_anchored_delete' })
+      assert.equal(existsSync(file), true)
+    }
+    assert.equal(readFileSync(sibling, 'utf8'), 'não pode sumir')
+    assert.equal(existsSync(dir), true) // a pasta nunca é removida
+  })
+
+  it('REGRESSÃO DA AUDITORIA: pasta movida e trocada por link para tokens.json externo', (t) => {
+    // 1–2. pasta legítima + arquivo de tokens da execução
+    const { dir, file, guard } = legitRun()
+    // 3–4. substitui a pasta original por um link para uma pasta com tokens.json EXTERNO
+    const ext = externalTokens('ARQUIVO-EXTERNO-IMPORTANTE')
+    const moved = track(`${dir}-movido`)
+    renameSync(dir, moved)
+    if (!trySymlink(ext.dir, dir, 'dir')) return t.skip('Windows sem privilégio de symlink')
+    // 5. limpeza
+    const r = cleanupTokenFile(guard)
+    // 6. recusada  7. externo existe com conteúdo idêntico
+    expectRefused(r)
+    intact(ext)
+    assert.equal(existsSync(join(moved, TOKEN_FILE_NAME)), true) // nada apagado em lugar algum
+    void file
+  })
+
+  it('pasta original substituída por OUTRA pasta (mesmo nome, com tokens.json): recusada', () => {
+    const { dir, guard } = legitRun()
+    track(`${dir}-movido`)
+    renameSync(dir, `${dir}-movido`)
+    mkdirSync(dir)
+    const ext = { dir, file: join(dir, TOKEN_FILE_NAME), content: 'OUTRA-PASTA' }
+    writeFileSync(ext.file, ext.content)
+    expectRefused(cleanupTokenFile(guard))
+    intact(ext)
+  })
+
+  it('pasta substituída por junction (Windows) / link de pasta (demais): recusada', () => {
+    const { dir, guard } = legitRun()
+    track(`${dir}-movido`)
+    renameSync(dir, `${dir}-movido`)
+    const ext = externalTokens('ALVO-DA-JUNCTION')
+    symlinkSync(ext.dir, dir, 'junction')
+    track(dir)
+    expectRefused(cleanupTokenFile(guard))
+    intact(ext)
+  })
+
+  it('arquivo substituído por link simbólico: recusado e alvo intacto', (t) => {
+    const { file, guard } = legitRun()
+    unlinkSync(file)
+    const ext = externalTokens('ALVO-DO-LINK')
+    if (!trySymlink(ext.file, file, 'file')) return t.skip('Windows sem privilégio de symlink')
+    expectRefused(cleanupTokenFile(guard))
+    intact(ext)
+  })
+
+  it('arquivo substituído por outro arquivo (mesmo nome, outra identidade): recusado', () => {
+    const { file, guard } = legitRun('{"a":1}')
+    unlinkSync(file)
+    writeFileSync(file, 'OUTRO-ARQUIVO-COM-O-MESMO-NOME')
+    expectRefused(cleanupTokenFile(guard))
+    assert.equal(readFileSync(file, 'utf8'), 'OUTRO-ARQUIVO-COM-O-MESMO-NOME')
+  })
+
+  it('arquivo alterado depois do registro (mesmo inode, outro conteúdo): recusado', () => {
+    const { file, guard } = legitRun('{"a":1}')
+    writeFileSync(file, '{"a":1, "b": "maior agora"}')
+    expectRefused(cleanupTokenFile(guard))
+    assert.equal(existsSync(file), true)
+  })
+
+  it('arquivo de OUTRA execução é preservado', () => {
+    const a = legitRun('{"exec":"A"}')
+    const b = legitRun('{"exec":"B"}')
+    // A pasta de A dá lugar à pasta de B (mesmo caminho): a limpeza de A não pode apagar B.
+    track(`${a.dir}-movido`)
+    renameSync(a.dir, `${a.dir}-movido`)
+    renameSync(b.dir, a.dir)
+    expectRefused(cleanupTokenFile(a.guard))
+    assert.equal(readFileSync(join(a.dir, TOKEN_FILE_NAME), 'utf8'), '{"exec":"B"}')
+  })
+
+  it('arquivo presente mas nunca registrado pela execução: preservado', () => {
+    const { dir, file } = createRunTokenFile()
+    track(dir)
+    const guard = assertSafeTokenFile(file)
+    writeFileSync(file, 'CRIADO-SEM-REGISTRO')
+    const r = cleanupTokenFile(guard)
+    expectRefused(r)
+    assert.equal(readFileSync(file, 'utf8'), 'CRIADO-SEM-REGISTRO')
+  })
+
+  it('arquivo nunca criado: nada a remover', () => {
+    const { dir, file } = createRunTokenFile()
+    track(dir)
+    const r = cleanupTokenFile(assertSafeTokenFile(file))
+    assert.equal(r.result, ANCHORED ? 'absent' : 'refused')
+  })
+
+  it('falha durante a validação da limpeza: nenhuma exclusão', () => {
+    const { file, guard } = legitRun()
+    const r = cleanupTokenFile(guard, {
+      afterOpenDir() {
+        throw new Error('falha simulada')
+      },
+    })
+    expectRefused(r)
+    assert.equal(existsSync(file), true)
+    // guard adulterado (sem identidade da pasta) também não apaga
+    const broken = { ...guard, dirId: { dev: 0n, ino: 0n } }
+    expectRefused(cleanupTokenFile(broken))
+    assert.equal(existsSync(file), true)
+  })
+})
+
+describe('plataformas sem exclusão ancorada (Windows/macOS): fail-closed', () => {
+  it('simulando win32 e darwin: a limpeza é recusada e o arquivo legítimo fica', () => {
+    const real = Object.getOwnPropertyDescriptor(process, 'platform')
+    for (const platform of ['win32', 'darwin']) {
+      const { file, guard } = legitRun()
+      Object.defineProperty(process, 'platform', { value: platform })
+      try {
+        assert.equal(anchoredDeleteSupported(), false)
+        assert.deepEqual(cleanupTokenFile(guard), {
+          result: 'refused',
+          reason: 'platform_without_anchored_delete',
+        })
+      } finally {
+        Object.defineProperty(process, 'platform', real)
+      }
+      assert.equal(existsSync(file), true)
+    }
+  })
+})
+
+describe(
+  'corrida (TOCTOU) — substituição determinística da pasta',
+  { skip: !ANCHORED && 'exclusão ancorada só no Linux; nos demais a limpeza é sempre recusada' },
+  () => {
+    it('troca da pasta ENTRE o registro e a limpeza: recusada, externo intacto', () => {
+      const { dir, guard } = legitRun()
+      const ext = externalTokens('EXTERNO-ENTRE-REGISTRO-E-LIMPEZA')
+      track(`${dir}-movido`)
+      let swapped = false
+      const r = cleanupTokenFile(guard, {
+        beforeOpenDir() {
+          renameSync(dir, `${dir}-movido`)
+          symlinkSync(ext.dir, dir, 'dir')
+          track(dir)
+          swapped = true
+        },
+      })
+      assert.equal(swapped, true)
+      expectRefused(r)
+      intact(ext)
+    })
+
+    it('troca da pasta DEPOIS de todas as verificações, imediatamente antes do unlink: o unlink atinge a pasta original (descritor), nunca o externo', () => {
+      const { dir, guard } = legitRun()
+      const ext = externalTokens('EXTERNO-NO-ULTIMO-INSTANTE')
+      const moved = track(`${dir}-movido`)
+      const r = cleanupTokenFile(guard, {
+        beforeUnlink() {
+          renameSync(dir, moved)
+          symlinkSync(ext.dir, dir, 'dir')
+          track(dir)
+        },
+      })
+      // O arquivo apagado é o da execução (agora em "-movido"), pelo descritor da pasta original.
+      assert.deepEqual(r, { result: 'removed', reason: 'ok' })
+      assert.equal(existsSync(join(moved, TOKEN_FILE_NAME)), false)
+      intact(ext)
+    })
+  },
+)
