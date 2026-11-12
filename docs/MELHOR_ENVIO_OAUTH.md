@@ -220,12 +220,30 @@ um arquivo de verdade (`scripts/e2e/token-file-guard.mjs`):
      que a pasta seja trocada por outra, por link ou por junction depois das verificações, o
      `unlink` nunca alcança o novo destino.
    - **Windows e macOS:** o Node não oferece exclusão relativa a um descritor (`unlinkat`) nem
-     por identidade; a ausência de corrida não pode ser demonstrada. A limpeza é **sempre
-     recusada** e o script informa o caminho do arquivo para remoção manual (contém apenas tokens
-     de TESTE do provedor simulado).
-   - Qualquer divergência ou erro (pasta substituída, link/junction, arquivo trocado ou alterado,
-     arquivo não registrado, falha de leitura) → **recusa**, sem exclusão.
+     por identidade; a ausência de corrida não pode ser demonstrada. **Nada é apagado.** A função
+     apenas classifica o estado, conferindo a identidade da pasta (e do tmpdir) **antes e
+     depois** de olhar o arquivo — se a pasta não puder ser confirmada nas duas leituras, nada é
+     afirmado sobre o arquivo.
+   - Divergência comprovada (pasta substituída, link/junction, arquivo trocado ou alterado,
+     arquivo não registrado) → `refused` com motivo; erro na verificação → `unverifiable`. Nenhuma
+     exclusão em ambos.
+
+   | Resultado      | Motivo                                            | Significado                                                                        |
+   | -------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+   | `removed`      | `ok`                                              | arquivo da execução apagado (só Linux, identidade conferida)                       |
+   | `absent`       | `not_created`                                     | o arquivo nunca foi criado (ausência conferida na pasta registrada)                |
+   | `refused`      | `platform_without_anchored_delete`                | é o arquivo da execução, mas o sistema não permite exclusão segura (Windows/macOS) |
+   | `refused`      | `dir_replaced` / `tmp_replaced` / `dir_untrusted` | a pasta não é mais a da execução                                                   |
+   | `refused`      | `file_replaced` / `file_not_recorded`             | o arquivo não é (ou não se sabe se é) o da execução                                |
+   | `unverifiable` | `check_failed:<código>`                           | a verificação falhou; nada é afirmado                                              |
+
+   A mensagem do E2E (`cleanupMessage`) nunca lê nem mostra o conteúdo, não afirma o que o
+   arquivo contém e não recomenda apagar: informa que a limpeza automática foi recusada, que nada
+   foi removido e que **a identidade da pasta e do arquivo e o conteúdo precisam ser verificados
+   antes de qualquer remoção manual**. Quando a pasta ou o arquivo foram substituídos, avisa que o
+   caminho registrado pode não apontar mais para um arquivo da execução.
    - Nunca há exclusão recursiva e a pasta da execução não é removida (fica vazia no tmpdir).
+
 5. Risco residual (Linux): entre a última verificação do arquivo e o `unlink`, um processo com
    escrita na **própria pasta da execução** (0700: o mesmo usuário ou root) poderia trocar o
    `tokens.json` dentro dela. A troca da **pasta** — o cenário encontrado na auditoria — não altera
@@ -234,14 +252,16 @@ um arquivo de verdade (`scripts/e2e/token-file-guard.mjs`):
 | Sistema | `lstat` em link/junction               | Exclusão ancorada     | Comportamento da limpeza          |
 | ------- | -------------------------------------- | --------------------- | --------------------------------- |
 | Linux   | link aparece como link                 | sim (`/proc/self/fd`) | apaga só com identidade conferida |
-| Windows | link **e junction** aparecem como link | não                   | sempre recusa (arquivo fica)      |
-| macOS   | link aparece como link                 | não                   | sempre recusa (arquivo fica)      |
+| Windows | link **e junction** aparecem como link | não                   | nunca apaga; classifica o estado  |
+| macOS   | link aparece como link                 | não                   | nunca apaga; classifica o estado  |
 
 No Windows, criar links simbólicos exige Modo de Desenvolvedor/administrador: os testes desses
 casos são pulados sem a permissão, e a cobertura equivalente vem dos casos de **junction** (sem
-privilégio) e de troca de pasta. Testes: `scripts/e2e/token-file-guard.test.mjs` (21 casos,
-incluindo a reprodução exata do problema da auditoria e duas substituições determinísticas da
-pasta: antes da abertura e imediatamente antes do `unlink`).
+privilégio) e de troca de pasta. Testes: `scripts/e2e/token-file-guard.test.mjs` (30 casos,
+incluindo a reprodução exata do problema da auditoria, duas substituições determinísticas da
+pasta — antes da abertura e imediatamente antes do `unlink` — e o caminho de Windows/macOS
+**simulado** via `process.platform`, que executa o mesmo código mas sobre o sistema de arquivos
+do Linux; a execução no Windows real fica a cargo da homologação humana).
 
 ## 8. Renovação dos tokens
 

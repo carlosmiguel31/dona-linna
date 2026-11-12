@@ -129,14 +129,22 @@ outra pasta ou por um link, apagava o `tokens.json` do novo destino (retornava `
 - [x] Identidade da pasta e do arquivo registrada e reconferida (dev + inode em bigint; tamanho e
       mtime; `lstat` + `open`/`fstat`)
 - [x] Linux: exclusão através do descritor da pasta original (`/proc/self/fd`); Windows/macOS:
-      fail-closed (limpeza sempre recusada, arquivo fica para remoção manual)
-- [x] 21 testes do módulo (`pnpm test:scripts`), incluindo a regressão exata da auditoria, junction,
+      fail-closed (nunca apaga)
+- [x] 21 testes do módulo na primeira entrega (`pnpm test:scripts`), incluindo a regressão exata da auditoria, junction,
       links, troca de arquivo, outra execução, falha na validação e duas substituições
       determinísticas da pasta (antes da abertura e imediatamente antes do `unlink`)
 - [x] Teste de mutação: excluir pelo caminho textual faz o teste de corrida falhar
 - [x] Regressão completa em Node 24.22.3 / pnpm 10.34.9 (ver relatório da rodada)
 - [x] Compatibilidade Windows/Linux/macOS e risco residual documentados
       (docs/MELHOR_ENVIO_OAUTH.md, docs/SECURITY.md §14)
+- Ajustes finais (auditoria do patch `r05.1.1.2`):
+  - [x] Mensagem de limpeza não afirma o conteúdo, não mostra conteúdo e não recomenda remoção
+        manual sem verificar identidade e conteúdo (`cleanupMessage`, testada em todas as situações)
+  - [x] Windows/macOS distinguem "nunca criado", "arquivo da execução não removido", "pasta/arquivo
+        substituído" e "não verificável", sem nenhuma exclusão (pasta conferida antes e depois)
+  - [x] 30 testes do módulo (eram 21); mutação: sem a dupla conferência da pasta, 3 testes falham
+  - [ ] Execução no **Windows real** com Node 24.22.3 (`pnpm test:scripts` e
+        `pnpm e2e:melhorenvio-oauth`) — não disponível neste ambiente; pendente da homologação humana
 - Limite declarado: não é "livre de corrida" em sentido absoluto — no Linux, um processo com
   escrita na própria pasta 0700 da execução (mesmo usuário ou root) ainda poderia trocar o arquivo
   dentro dela entre a verificação e o `unlink`. A troca da pasta não afeta mais a exclusão.
