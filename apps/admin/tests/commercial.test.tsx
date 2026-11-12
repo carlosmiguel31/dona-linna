@@ -2,6 +2,7 @@ import { ROLE_PERMISSIONS, type AdminRole, type AdminSessionInfo } from '@dona-l
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
+import { browser } from '../src/lib/browser'
 
 /** Administração comercial com fetch simulado (dados de TESTE). Regras reais: integração da API. */
 
@@ -137,6 +138,8 @@ beforeEach(() => {
           services: [],
           ttlSeconds: 900,
           token: { source: 'none', expiresAt: null, refreshable: false },
+          connection: { state: 'not_connected', expiresAt: null, autoRefresh: false },
+          oauth: { available: true, missing: [], blocked: null },
         },
       },
     }),
@@ -606,5 +609,145 @@ describe('frete no painel (Rodada 05)', () => {
     await screen.findByRole('heading', { name: 'Configurações' })
     expect(sent('GET', '/shipping/status')).toHaveLength(0)
     expect(screen.queryByTestId('shipping-status')).not.toBeInTheDocument()
+  })
+})
+
+describe('conexão com o Melhor Envio (Rodada 05.1)', () => {
+  const AUTH_URL =
+    'https://sandbox.melhorenvio.com.br/oauth/authorize?client_id=1&redirect_uri=x&response_type=code&state=s&scope=shipping-calculate'
+  const statusWith = (over: Record<string, unknown>) => {
+    const base = routes['GET /v1/admin/shipping/status']!
+    routes['GET /v1/admin/shipping/status'] = (i, u) => {
+      const r = base(i, u) as { status: number; body: { data: Record<string, unknown> } }
+      return { status: 200, body: { data: { ...r.body.data, ...over } } }
+    }
+  }
+  let assign: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    assign = vi.spyOn(browser, 'assign').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    assign.mockRestore()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('desconectado: botão conecta pela API (com CSRF) e redireciona o navegador', async () => {
+    routes['POST /v1/admin/shipping/oauth/start'] = () => ({
+      status: 200,
+      body: { data: { authorizeUrl: AUTH_URL, expiresAt: '2026-11-12T12:10:00Z' } },
+    })
+    await start('/configuracoes')
+    const box = await screen.findByTestId('melhor-envio-connection')
+    expect(box).toHaveTextContent('Não conectado')
+    fireEvent.click(within(box).getByRole('button', { name: 'Conectar Melhor Envio' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(AUTH_URL))
+    const post = sent('POST', '/shipping/oauth/start')
+    expect(post).toHaveLength(1)
+    expect(headerOf(post[0]!, 'x-csrf-token')).toBe(CSRF)
+    expect(within(box).getByTestId('melhor-envio-redirecting')).toHaveTextContent(
+      /Redirecionando para o Melhor Envio/,
+    )
+  })
+
+  it('conectado: mostra validade, renovação e "Reconectar"', async () => {
+    statusWith({
+      token: { source: 'file', expiresAt: '2026-12-12T12:00:00Z', refreshable: true },
+      connection: { state: 'connected', expiresAt: '2026-12-12T12:00:00Z', autoRefresh: true },
+    })
+    await start('/configuracoes')
+    const box = await screen.findByTestId('melhor-envio-connection')
+    expect(box).toHaveTextContent('Conectado')
+    expect(box).toHaveTextContent('Sandbox (homologação)')
+    expect(box).toHaveTextContent(/Validade da autorização/)
+    expect(box).toHaveTextContent(/Sim — renovada antes de vencer/)
+    expect(within(box).getByRole('button', { name: 'Reconectar Melhor Envio' })).toBeEnabled()
+  })
+
+  it('falha ao iniciar: mensagem clara e "Tentar novamente", sem redirecionar', async () => {
+    routes['POST /v1/admin/shipping/oauth/start'] = () => ({
+      status: 503,
+      body: {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message:
+            'A conexão com o Melhor Envio não está disponível: configuração incompleta no servidor.',
+        },
+      },
+    })
+    await start('/configuracoes')
+    const box = await screen.findByTestId('melhor-envio-connection')
+    fireEvent.click(within(box).getByRole('button', { name: 'Conectar Melhor Envio' }))
+    expect(await within(box).findByText(/configuração incompleta no servidor/)).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Tentar novamente' })).toBeEnabled()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('endereço inesperado devolvido pela API não é seguido', async () => {
+    routes['POST /v1/admin/shipping/oauth/start'] = () => ({
+      status: 200,
+      body: { data: { authorizeUrl: 'javascript:alert(1)', expiresAt: 'x' } },
+    })
+    await start('/configuracoes')
+    const box = await screen.findByTestId('melhor-envio-connection')
+    fireEvent.click(within(box).getByRole('button', { name: 'Conectar Melhor Envio' }))
+    expect(await within(box).findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('configuração OAuth incompleta: botão desabilitado com o que falta (sem valores)', async () => {
+    statusWith({
+      oauth: { available: false, missing: ['MELHOR_ENVIO_REDIRECT_URI'], blocked: null },
+    })
+    await start('/configuracoes')
+    const box = await screen.findByTestId('melhor-envio-connection')
+    expect(within(box).getByTestId('melhor-envio-oauth-missing')).toHaveTextContent(
+      'MELHOR_ENVIO_REDIRECT_URI',
+    )
+    expect(within(box).getByRole('button', { name: 'Conectar Melhor Envio' })).toBeDisabled()
+  })
+
+  it.each([
+    ['connected', 'Melhor Envio conectado.'],
+    ['denied', 'A autorização foi cancelada no Melhor Envio.'],
+    ['expired', /expirou/],
+    ['failed', /Não foi possível concluir a conexão/],
+  ])('retorno ?melhorEnvio=%s: aviso genérico e query removida', async (result, text) => {
+    window.history.replaceState(null, '', `/?melhorEnvio=${result}`)
+    await start('/configuracoes')
+    const note = await screen.findByTestId('melhor-envio-return')
+    expect(note).toHaveTextContent(text)
+    await waitFor(() => expect(window.location.search).toBe(''))
+    expect(window.location.hash).toBe('#/configuracoes')
+  })
+
+  it('valor de retorno desconhecido é ignorado', async () => {
+    window.history.replaceState(null, '', '/?melhorEnvio=<script>')
+    await start('/configuracoes')
+    await screen.findByTestId('melhor-envio-connection')
+    expect(screen.queryByTestId('melhor-envio-return')).not.toBeInTheDocument()
+  })
+
+  it('só segue para hosts oficiais do Melhor Envio', async () => {
+    routes['POST /v1/admin/shipping/oauth/start'] = () => ({
+      status: 200,
+      body: {
+        data: {
+          authorizeUrl: 'https://melhorenvio.com.br.evil.exemplo/oauth/authorize?x=1',
+          expiresAt: 'x',
+        },
+      },
+    })
+    await start('/configuracoes')
+    const box = await screen.findByTestId('melhor-envio-connection')
+    fireEvent.click(within(box).getByRole('button', { name: 'Conectar Melhor Envio' }))
+    expect(await within(box).findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('VIEWER não vê nem consegue iniciar a conexão', async () => {
+    await start('/configuracoes', 'VIEWER')
+    await screen.findByRole('heading', { name: 'Configurações' })
+    expect(screen.queryByTestId('melhor-envio-connection')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Melhor Envio/ })).not.toBeInTheDocument()
   })
 })
