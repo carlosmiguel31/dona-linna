@@ -41,7 +41,8 @@
     "e2e:commercial": "node scripts/e2e/commercial-flow.mjs",
     "e2e:banner-upload": "node scripts/e2e/banner-upload.mjs",
     "e2e:cart": "node scripts/e2e/cart-checkout.mjs",
-    "e2e:shipping": "node scripts/e2e/shipping-flow.mjs"
+    "e2e:shipping": "node scripts/e2e/shipping-flow.mjs",
+    "e2e:melhorenvio-oauth": "node scripts/e2e/melhor-envio-oauth.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

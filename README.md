@@ -66,6 +66,7 @@ Banco, migrations e testes de integração no Windows: [`docs/LOCAL_DATABASE.md`
 | `GET /v1/store/pages/:key` | Página institucional publicada (404 se rascunho) |
 | `GET /v1/store/campaigns/:slug` | Campanha ativa e no período (404 fora disso); `/products` lista as bolsas |
 
+| `GET /v1/shipping/melhor-envio/oauth/callback` | Retorno da autorização do Melhor Envio (state de uso único; redireciona ao painel sem code/state) |
 | `POST /v1/store/shipping/quote` | Frete por CEP (só CEP + itens; Melhor Envio no servidor; vale assinado por modalidade; limite por IP) |
 | `POST /v1/store/checkout/quote` | Cotação da sacola (preços, estoque e prévia de cupom do servidor; sem gravar nada; limite por IP) |
 
@@ -85,38 +86,41 @@ Respostas: `{ data }` ou `{ data, pagination }`; erros: `{ error: { code, messag
 | `GET /v1/admin/settings` · `GET /v1/admin/pages` (e `/:key`)                                                        | `settings:read`            |
 | `PUT /v1/admin/settings` · `PATCH /v1/admin/pages/:key` · `POST …/publish` · `POST …/unpublish`                     | `settings:write` (OWNER)   |
 | `GET /v1/admin/shipping/status`                                                                                     | `settings:write` (OWNER)   |
+| `POST /v1/admin/shipping/oauth/start`                                                                               | `settings:write` (OWNER)   |
 
 Guia: [`docs/ADMIN_ACCESS.md`](docs/ADMIN_ACCESS.md). Segurança: `docs/SECURITY.md` §7.
 
 ## Comandos
 
-| Comando                  | O que faz                                                                     |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| `pnpm dev`               | Todas as aplicações em modo desenvolvimento                                   |
-| `pnpm dev:api`           | Só a API (também `dev:storefront`, `dev:admin`)                               |
-| `pnpm typecheck`         | Verificação de tipos em todos os pacotes                                      |
-| `pnpm lint`              | ESLint (zero avisos tolerados)                                                |
-| `pnpm format:check`      | Prettier                                                                      |
-| `pnpm test`              | Testes (Vitest)                                                               |
-| `pnpm build`             | Build de produção de todos os pacotes                                         |
-| `pnpm check`             | Tudo acima em sequência                                                       |
-| `pnpm check:secrets`     | Procura `.env` reais, chaves privadas e tokens no projeto                     |
-| `pnpm db:up/db:down`     | Liga/desliga o PostgreSQL local                                               |
-| `pnpm clean`             | Remove builds e o cliente Prisma gerado                                       |
-| `pnpm e2e:seed`          | Vitrine de TESTE (só com a API no `donalinna_test`)                           |
-| `pnpm e2e`               | Fluxo painel → vitrine no navegador (idem)                                    |
-| `pnpm e2e:commercial`    | Fluxo de banner painel → home no navegador (idem)                             |
-| `pnpm e2e:banner-upload` | Upload de imagens de banner pelo seletor nativo (idem)                        |
-| `pnpm e2e:cart`          | Sacola e checkout no navegador, sem pedido (idem)                             |
-| `pnpm e2e:shipping`      | Frete na sacola e no checkout com provedor SIMULADO (idem)                    |
-| `pnpm melhorenvio:token` | `status` / `set` / `refresh` do token do Melhor Envio (nunca imprime o token) |
+| Comando                      | O que faz                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------ |
+| `pnpm dev`                   | Todas as aplicações em modo desenvolvimento                                          |
+| `pnpm dev:api`               | Só a API (também `dev:storefront`, `dev:admin`)                                      |
+| `pnpm typecheck`             | Verificação de tipos em todos os pacotes                                             |
+| `pnpm lint`                  | ESLint (zero avisos tolerados)                                                       |
+| `pnpm format:check`          | Prettier                                                                             |
+| `pnpm test`                  | Testes (Vitest)                                                                      |
+| `pnpm build`                 | Build de produção de todos os pacotes                                                |
+| `pnpm check`                 | Tudo acima em sequência                                                              |
+| `pnpm check:secrets`         | Procura `.env` reais, chaves privadas e tokens no projeto                            |
+| `pnpm db:up/db:down`         | Liga/desliga o PostgreSQL local                                                      |
+| `pnpm clean`                 | Remove builds e o cliente Prisma gerado                                              |
+| `pnpm e2e:seed`              | Vitrine de TESTE (só com a API no `donalinna_test`)                                  |
+| `pnpm e2e`                   | Fluxo painel → vitrine no navegador (idem)                                           |
+| `pnpm e2e:commercial`        | Fluxo de banner painel → home no navegador (idem)                                    |
+| `pnpm e2e:banner-upload`     | Upload de imagens de banner pelo seletor nativo (idem)                               |
+| `pnpm e2e:cart`              | Sacola e checkout no navegador, sem pedido (idem)                                    |
+| `pnpm e2e:shipping`          | Frete na sacola e no checkout com provedor SIMULADO (idem)                           |
+| `pnpm melhorenvio:token`     | `status` / `set` / `refresh` do token do Melhor Envio (nunca imprime o token)        |
+| `pnpm e2e:melhorenvio-oauth` | Conexão OAuth no navegador contra provedor HTTP SIMULADO (ver o cabeçalho do script) |
 
 ## Documentação
 
 Comece por [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md). Vitrine:
 [`docs/STOREFRONT.md`](docs/STOREFRONT.md). Administração comercial:
 [`docs/COMMERCIAL_ADMIN.md`](docs/COMMERCIAL_ADMIN.md). Sacola e checkout:
-[`docs/CHECKOUT.md`](docs/CHECKOUT.md). Frete: [`docs/SHIPPING.md`](docs/SHIPPING.md). Decisões estão em
+[`docs/CHECKOUT.md`](docs/CHECKOUT.md). Frete: [`docs/SHIPPING.md`](docs/SHIPPING.md) e conexão OAuth:
+[`docs/MELHOR_ENVIO_OAUTH.md`](docs/MELHOR_ENVIO_OAUTH.md). Decisões estão em
 [`docs/DECISIONS.md`](docs/DECISIONS.md) e o plano de rodadas em
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
 

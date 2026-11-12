@@ -202,3 +202,17 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
   e preços (comparação em tempo constante).
 - Limite por IP na rota de frete, teto de chamadas ao provedor, 1 nova tentativa controlada,
   cache sem dados pessoais. Erros públicos genéricos; nenhum detalhe do provedor exposto.
+
+## 13. Conexão OAuth do Melhor Envio (Rodada 05.1)
+
+- Início só para OWNER com sessão, origem autorizada, token CSRF e `settings:write`; a resposta
+  traz apenas a URL de autorização.
+- State aleatório (32 bytes), guardado como hash, 10 min, uso único, replay recusado, limites de
+  pendentes; callback com limite por IP, `no-store` e `no-referrer`.
+- Callback e retorno fixos e validados na configuração (https, caminho exato, origem em
+  `ADMIN_ORIGINS`, sem query): sem redirecionamento aberto. A URL final leva só
+  `connected|denied|expired|failed`.
+- Troca do código: host fixo, tempo limite, sem seguir redirecionamentos, resposta validada;
+  tokens nunca vão ao navegador, a logs ou à auditoria. A query do callback é removida dos logs
+  (`safeLogUrl`).
+- Bloqueado em produção enquanto os states estiverem em memória.

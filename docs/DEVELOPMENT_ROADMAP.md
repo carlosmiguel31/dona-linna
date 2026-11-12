@@ -96,6 +96,13 @@ Critérios de aceite:
 - [x] Embalagem: 1 bolsa por envio (padrão seguro) — pendência: embalagem para 2+ bolsas
 - [ ] Homologação no Sandbox real do Melhor Envio (sem credenciais nesta rodada)
 
+## Rodada 05.1 — Conexão OAuth do Melhor Envio (entregue, aguardando homologação)
+
+- [x] Conectar/reconectar pelo painel (OWNER), callback com state de uso único, tokens só no servidor
+- [x] E2E contra provedor HTTP simulado
+- [ ] Conectar uma conta Sandbox real, receber o callback e cotar (docs/MELHOR_ENVIO_OAUTH.md §7)
+- [ ] Antes de produção: states e tokens em armazenamento compartilhado/seguro (§10)
+
 ## Próximas — Pedidos e estoque transacional
 
 - Carrinho persistente, revalidação de preço no backend, reserva de estoque com expiração.

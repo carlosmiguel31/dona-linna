@@ -1,0 +1,191 @@
+# Conexão OAuth 2.0 com o Melhor Envio (Rodada 05.1)
+
+A proprietária conecta a conta do Melhor Envio pelo painel (**Configurações → Frete**). A API
+recebe o retorno, troca o código pelos tokens e os grava **só no servidor**. A cotação de frete da
+Rodada 05 passa a usar esse token, com renovação automática.
+
+> **Situação:** fluxo validado com testes automatizados e E2E contra um **provedor HTTP
+> simulado**. **A conexão com o Sandbox real ainda não foi feita.** Só depois de conectar uma
+> conta Sandbox, receber o callback, gravar os tokens e obter uma cotação real (seção 7) a
+> integração pode ser considerada homologada.
+
+## 1. Arquitetura
+
+```
+Painel (OWNER)                    API                                     Melhor Envio
+──────────────                    ───                                     ────────────
+"Conectar" ── POST /v1/admin/shipping/oauth/start ──►
+              (sessão + origem + token CSRF + settings:write + OWNER)
+                                   gera state (32 bytes, 10 min, uso único, ligado à OWNER)
+          ◄── { authorizeUrl }     auditoria: authorization_started
+navegador vai até authorizeUrl ─────────────────────────────────────────► /oauth/authorize
+                                                                           (login + autorizar)
+          ◄──────────────────── redirect para MELHOR_ENVIO_REDIRECT_URI?code&state ──
+GET /v1/shipping/melhor-envio/oauth/callback ──►
+                                   consome o state → POST /oauth/token ──► (authorization_code)
+                                   valida resposta → grava par (escrita atômica)
+          ◄── 303 MELHOR_ENVIO_ADMIN_RETURN_URL?melhorEnvio=connected|denied|expired|failed
+painel mostra aviso genérico, limpa a query e recarrega o estado
+```
+
+| Peça                        | Arquivo                                                                   |
+| --------------------------- | ------------------------------------------------------------------------- |
+| Estados pendentes (memória) | `apps/api/src/modules/shipping/oauth-state.ts`                            |
+| Troca do código e gravação  | `token-store.ts` (`exchangeCode`, mesma escrita atômica da renovação)     |
+| Início, conclusão e estado  | `service.ts` (`startAuthorization`, `completeAuthorization`, `status`)    |
+| Rotas                       | `routes.ts` (`adminShippingOAuthRoutes`, `shippingOAuthCallbackRoutes`)   |
+| Validação da configuração   | `apps/api/src/config/env.ts`                                              |
+| Logs sem `code`/`state`     | `apps/api/src/lib/logger.ts` (`safeLogUrl`)                               |
+| Painel                      | `apps/admin/src/pages/commercial/SettingsPage.tsx` (`ShippingStatusCard`) |
+
+Não há segundo armazenamento de tokens: o mesmo arquivo `MELHOR_ENVIO_TOKEN_FILE` (padrão
+`.secrets/melhor-envio.json`, fora do Git) serve à conexão, à renovação e ao comando
+`pnpm melhorenvio:token`.
+
+## 2. Fluxo OAuth (documentação oficial)
+
+- Autorização: `{host}/oauth/authorize?client_id&redirect_uri&response_type=code&state&scope`.
+  Escopo solicitado: **apenas `shipping-calculate`**.
+- Troca: `POST {host}/oauth/token` com `grant_type=authorization_code`, `client_id` (inteiro),
+  `client_secret`, `redirect_uri` (idêntico ao cadastrado) e `code`; cabeçalho `User-Agent`
+  "Aplicação (e-mail técnico)".
+- Resposta: `token_type` Bearer, `expires_in` (2592000 s = 30 dias), `access_token`,
+  `refresh_token` (45 dias). Validados antes de gravar; `expires_at` calculado no servidor.
+- `host` vem **só** de `MELHOR_ENVIO_ENV` (`sandbox` → `https://sandbox.melhorenvio.com.br`,
+  `production` → `https://melhorenvio.com.br`). Sem redirecionamento seguido, com tempo limite.
+- Recusa da proprietária: o padrão OAuth devolve `error=access_denied`; a documentação do
+  Melhor Envio não descreve esse retorno, então ele é tratado de forma defensiva (qualquer
+  `error` encerra a tentativa sem troca).
+
+Proteções do callback: state obrigatório, formato fixo, validade de 10 min, uso único (o state é
+consumido mesmo quando há erro), replay detectado, limite por IP
+(`MELHOR_ENVIO_OAUTH_CALLBACK_RATE_LIMIT_PER_MINUTE`), `Cache-Control: no-store`,
+`Referrer-Policy: no-referrer`. A query nunca vai para logs e a URL final leva só o resultado
+genérico. Até 3 tentativas pendentes por administradora (a mais antiga deixa de valer) e 20 no
+total.
+
+Por que o callback não exige a sessão: o cookie do painel é `SameSite=Strict` e não acompanha um
+redirecionamento vindo de outro site. A ligação com a OWNER é feita pelo state, emitido só para
+ela.
+
+## 3. Variáveis (`apps/api/.env`, somente servidor)
+
+| Variável                                            | Regra                                                                                                                                  |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `MELHOR_ENVIO_ENV`                                  | `sandbox` para homologar                                                                                                               |
+| `MELHOR_ENVIO_CLIENT_ID`                            | inteiro positivo (Área Dev. do Melhor Envio)                                                                                           |
+| `MELHOR_ENVIO_CLIENT_SECRET`                        | secret do aplicativo — nunca em `.env.example`, painel ou conversa                                                                     |
+| `MELHOR_ENVIO_REDIRECT_URI`                         | `https://<seu-túnel>/v1/shipping/melhor-envio/oauth/callback` — absoluto, https, sem `?`/`#`, **idêntico** ao cadastrado no aplicativo |
+| `MELHOR_ENVIO_ADMIN_RETURN_URL`                     | página fixa do painel, origem em `ADMIN_ORIGINS`, sem query. Ex.: `http://localhost:5173/#/configuracoes`                              |
+| `MELHOR_ENVIO_CONTACT_EMAIL`                        | e-mail técnico do `User-Agent`                                                                                                         |
+| `MELHOR_ENVIO_TOKEN_FILE`                           | onde o par é gravado (padrão `.secrets/melhor-envio.json`)                                                                             |
+| `MELHOR_ENVIO_OAUTH_CALLBACK_RATE_LIMIT_PER_MINUTE` | padrão 20                                                                                                                              |
+
+Nada disso é obrigatório para a API subir: faltando algo, o painel mostra "Conexão pelo painel
+indisponível. Falta no servidor: …" (só nomes, nunca valores) e o início responde 503.
+`MELHOR_ENVIO_FAKE_HOST` existe só para o E2E (provedor simulado em `http://127.0.0.1:porta`,
+aceito apenas com `MELHOR_ENVIO_ENV=fake`, que já exige banco `*_test`).
+
+## 4. Túnel HTTPS (homologação local)
+
+O Melhor Envio precisa redirecionar o navegador para um endereço **https público** que chegue à
+API local (porta 3333). Use um túnel com **endereço fixo**: o callback cadastrado no aplicativo
+precisa ser idêntico ao `MELHOR_ENVIO_REDIRECT_URI`, então endereços aleatórios exigiriam editar o
+aplicativo a cada execução.
+
+Exemplo com Cloudflare Tunnel nomeado (recomendado — dá para expor **só** o callback):
+
+```yaml
+# ~/.cloudflared/config.yml  (fora do repositório)
+tunnel: <id-do-tunel>
+credentials-file: C:\Users\<voce>\.cloudflared\<id-do-tunel>.json
+ingress:
+  - hostname: frete-dev.<seu-dominio>
+    path: ^/v1/shipping/melhor-envio/oauth/callback$
+    service: http://127.0.0.1:3333
+  - service: http_status:404
+```
+
+```powershell
+cloudflared tunnel run <nome-do-tunel>
+```
+
+Alternativa: ngrok com domínio fixo (`ngrok http 3333 --url=<seu-dominio-fixo>`) — neste caso a
+API inteira fica pública enquanto o túnel estiver aberto. Em qualquer caso: abra o túnel só
+para conectar e feche em seguida.
+
+O painel continua em `http://localhost:5173`. Só o callback passa pelo túnel.
+
+## 5. Cadastro do callback no Melhor Envio
+
+1. Entre no **Sandbox** (`https://sandbox.melhorenvio.com.br`) → Integrações → Área Dev.
+2. Crie o aplicativo (ou edite) com o callback **exatamente**
+   `https://frete-dev.<seu-dominio>/v1/shipping/melhor-envio/oauth/callback`.
+3. Copie o Client ID e o Secret **direto para o `apps/api/.env`** do servidor (nunca para
+   conversas, documentos compartilhados ou Git).
+
+Erro "client invalid" no Melhor Envio = callback cadastrado diferente do `redirect_uri` ou Client
+ID errado (FAQ oficial).
+
+## 6. Recuperação de falhas
+
+| Aviso no painel                                          | Causa provável                                                                                               | O que fazer                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| "A autorização foi cancelada no Melhor Envio."           | a proprietária recusou                                                                                       | Conectar de novo                                                     |
+| "O pedido de conexão expirou…"                           | mais de 10 min, ou outra tentativa mais nova                                                                 | Conectar e concluir logo                                             |
+| "Não foi possível concluir a conexão…"                   | state inválido/repetido, API reiniciada no meio, code recusado, Melhor Envio indisponível, resposta inválida | Ver o log da API (`oauth_callback`, campo `reason`) e tentar de novo |
+| "Conexão pelo painel indisponível. Falta no servidor: …" | variável ausente                                                                                             | Preencher e reiniciar a API                                          |
+| Botão não leva ao Melhor Envio                           | túnel fechado / callback diferente                                                                           | Conferir túnel e cadastro                                            |
+
+Os motivos técnicos ficam no log e na auditoria (`settings_updated`, `area=melhor_envio_oauth`,
+`step`, `outcome`, `reason`) — sem code, state ou tokens. Em qualquer falha, **o par anterior
+continua valendo**: ele só é substituído depois de uma resposta válida.
+
+Reiniciar a API apaga os states pendentes (memória): basta clicar em conectar de novo.
+
+## 7. Teste no Sandbox real (homologação)
+
+1. Configure as variáveis da seção 3 e o túnel da seção 4; reinicie a API.
+2. `pnpm melhorenvio:token status` deve mostrar o ambiente sandbox (o token pode ainda não
+   existir).
+3. Painel → Configurações → Frete: "Não conectado" e o botão **Conectar Melhor Envio**
+   habilitado.
+4. Clique, entre no Sandbox, autorize. Você volta ao painel com "Melhor Envio conectado." e o
+   status "Conectado", validade (cerca de 30 dias) e renovação automática "Sim".
+5. `pnpm melhorenvio:token status` mostra origem "arquivo", validade e renovação — nunca o
+   token.
+6. Na loja, sacola com 1 bolsa, CEP de teste, **Calcular frete**: modalidades reais do Sandbox
+   (sem o selo de simulação).
+7. Registre aqui a data, os serviços retornados e o formato da resposta (pendência da Rodada 05,
+   docs/SHIPPING.md §9). Só então a integração pode ser classificada como homologada.
+
+## 8. Renovação dos tokens
+
+Sem mudança em relação à Rodada 05: com `refresh_token` no arquivo e Client ID/Secret
+configurados, a API renova quando faltam menos de 3 dias ou após um 401 (uma vez, sem chamadas
+paralelas), gravando o novo par no mesmo arquivo. Renovação e nova conexão são serializadas
+(nenhuma sobrescreve a outra). O `refresh_token` vale 45 dias: se a loja ficar mais de 45 dias
+sem cotar nem renovar, reconecte pelo painel.
+
+## 9. Limitações da homologação local
+
+- States pendentes só na memória do processo: **uma única instância** da API.
+- Por isso a conexão pelo painel fica **bloqueada com `NODE_ENV=production`** (o painel mostra o
+  motivo) até existir armazenamento compartilhado e persistente.
+- O túnel expõe a API (ou só o callback, no exemplo recomendado) enquanto estiver aberto.
+- Tokens em arquivo local: adequado para uma máquina; não sincroniza entre instâncias.
+- A auditoria reaproveita o evento existente `settings_updated` (com `area=melhor_envio_oauth`)
+  para não criar migration nesta rodada.
+
+## 10. Antes de produção
+
+1. Armazenamento compartilhado e persistente para states (ex.: tabela própria com expiração ou
+   Redis) — e remover o bloqueio de produção.
+2. Tokens em cofre de segredos ou criptografados em repouso (não em arquivo local), com
+   rotação do `client_secret`.
+3. Aplicativo de **produção** separado no Melhor Envio, com callback no domínio definitivo
+   (sem túnel) e `MELHOR_ENVIO_ENV=production` por decisão explícita.
+4. `TRUST_PROXY=true` atrás do proxy, para o limite por IP do callback usar o IP real.
+5. Eventos de auditoria dedicados (`shipping_oauth_*`) via migration.
+6. Alerta operacional para falha de renovação e para `refresh_token` perto de vencer.
+7. Revalidar no provedor a cotação escolhida antes de cobrar (Rodada 06).

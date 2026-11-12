@@ -69,6 +69,11 @@ Não é inventado, não vem do navegador e não pode ser alterado pelo cliente.
 
 ### Tokens
 
+**Forma recomendada (Rodada 05.1):** conectar pelo painel, em Configurações → Frete →
+"Conectar Melhor Envio" (OAuth; o par é gravado no mesmo arquivo). Guia completo:
+[`MELHOR_ENVIO_OAUTH.md`](MELHOR_ENVIO_OAUTH.md). O comando abaixo continua disponível para
+diagnóstico e uso manual.
+
 ```powershell
 pnpm melhorenvio:token status    # ambiente, origem e validade (nunca imprime o token)
 pnpm melhorenvio:token set       # digite o access_token (e o refresh_token) — sem eco
@@ -152,6 +157,10 @@ conferir com o vale antes de cobrar.
    cadastro/configuração — cotações antigas são invalidadas automaticamente.
 
 ## 9. Homologação no Sandbox real (pendente)
+
+A partir da Rodada 05.1 a conexão é feita pelo painel: siga
+[`MELHOR_ENVIO_OAUTH.md`](MELHOR_ENVIO_OAUTH.md) §7 (túnel, callback, conexão e cotação). Os
+passos abaixo continuam valendo para a conferência da cotação.
 
 1. Criar conta e aplicativo no **Sandbox** do Melhor Envio com escopo `shipping-calculate`.
 2. No servidor: preencher `MELHOR_ENVIO_CONTACT_EMAIL`, `SHIPPING_ORIGIN_CEP` (real),

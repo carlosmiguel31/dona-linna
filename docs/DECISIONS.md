@@ -360,3 +360,36 @@ Nome, contato e endereço continuam só na memória da página (D-051).
 `MELHOR_ENVIO_ENV=fake` é recusado em produção e fora de banco `*_test`; as opções vêm marcadas
 como simulação na API e na tela. Testes automatizados usam respostas HTTP simuladas
 determinísticas. Nada disso equivale à homologação no Sandbox real.
+
+## D-057 — Conexão OAuth do Melhor Envio pelo painel · Aceita (Rodada 05.1)
+
+A OWNER inicia em Configurações → Frete; a API gera o state, devolve só a URL oficial
+(`/oauth/authorize`, escopo único `shipping-calculate`) e o painel faz redirecionamento real do
+navegador. O callback `GET /v1/shipping/melhor-envio/oauth/callback` não usa o cookie do painel
+(SameSite=Strict não acompanha o retorno de outro site): a OWNER é identificada pelo state.
+docs/MELHOR_ENVIO_OAUTH.md.
+
+## D-058 — States pendentes em memória, bloqueados em produção · Aceita (Rodada 05.1)
+
+Homologação local com uma instância: state de 32 bytes, guardado só como hash, 10 min, uso
+único, replay detectado, limites de pendentes. Sem migration para dados temporários. Com
+`NODE_ENV=production` a conexão fica bloqueada até haver armazenamento compartilhado e
+persistente.
+
+## D-059 — Mesmo armazenamento de tokens; troca substitui só após resposta válida · Aceita (Rodada 05.1)
+
+`exchangeCode` usa o TokenStore e a escrita atômica da renovação, serializada com ela. O par
+anterior permanece em qualquer falha (400/401, indisponibilidade, resposta inválida).
+
+## D-060 — Auditoria da conexão no evento `settings_updated` · Aceita (Rodada 05.1)
+
+Para não criar migration nesta rodada, início e retorno da conexão são auditados como
+`settings_updated` com `area=melhor_envio_oauth`, `step`, `outcome` e `reason` (sem code, state ou
+tokens). Eventos dedicados ficam para antes de produção.
+
+## D-061 — Provedor HTTP simulado para o E2E · Aceita (Rodada 05.1)
+
+`MELHOR_ENVIO_FAKE_HOST` (só com `MELHOR_ENVIO_ENV=fake`, em `http://127.0.0.1:porta`) liga o
+cliente HTTP real e o TokenStore a um simulador local, para exercitar no navegador o fluxo
+completo sem depender do Melhor Envio. O painel só segue para os hosts oficiais ou para esse
+simulador local.
