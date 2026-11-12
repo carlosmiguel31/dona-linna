@@ -31,6 +31,7 @@ import {
   UnsafeTokenFileError,
   anchoredDeleteSupported,
   assertSafeTokenFile,
+  cleanupMessage,
   cleanupTokenFile,
   createRunTokenFile,
   recordCreatedTokenFile,
@@ -76,7 +77,9 @@ function trySymlink(target, path, type) {
     throw err
   }
 }
-const expectRefused = (r) => assert.equal(r.result, 'refused', JSON.stringify(r))
+/** Nada apagado: recusa com motivo ou verificação impossível (05.1.1.2: 'unverifiable'). */
+const expectRefused = (r) =>
+  assert.ok(['refused', 'unverifiable'].includes(r.result), JSON.stringify(r))
 
 describe('validação inicial (assertSafeTokenFile)', () => {
   it('caminho externo ao tmpdir é recusado (mesmo contendo "e2e")', () => {
@@ -257,7 +260,8 @@ describe('limpeza (cleanupTokenFile)', () => {
     const { dir, file } = createRunTokenFile()
     track(dir)
     const r = cleanupTokenFile(assertSafeTokenFile(file))
-    assert.equal(r.result, ANCHORED ? 'absent' : 'refused')
+    // 05.1.1.2: a ausência também é conferida fora do Linux (antes era 'refused').
+    assert.deepEqual(r, { result: 'absent', reason: 'not_created' })
   })
 
   it('falha durante a validação da limpeza: nenhuma exclusão', () => {
@@ -336,3 +340,152 @@ describe(
     })
   },
 )
+
+// ---------------------------------------------------------------------------------------------
+// Rodada 05.1.1.2 (ajustes finais): estados distinguíveis sem exclusão ancorada e mensagens.
+// O Windows é SIMULADO (process.platform = 'win32'): o caminho de código é o mesmo que roda no
+// Windows, mas o sistema de arquivos é o do Linux deste ambiente.
+// ---------------------------------------------------------------------------------------------
+function asPlatform(platform, fn) {
+  const real = Object.getOwnPropertyDescriptor(process, 'platform')
+  Object.defineProperty(process, 'platform', { value: platform })
+  try {
+    return fn()
+  } finally {
+    Object.defineProperty(process, 'platform', real)
+  }
+}
+const SECRET_LIKE = 'eyJhbGciOiJub25lIn0.CONTEUDO-SENSIVEL-NAO-PODE-APARECER'
+/** Mensagem nunca afirma o conteúdo, nunca mostra conteúdo, nunca manda apagar sem verificar. */
+function assertSafeMessage(lines, r) {
+  const text = lines.join('\n')
+  assert.ok(!text.includes(SECRET_LIKE), 'mensagem não pode mostrar conteúdo')
+  assert.doesNotMatch(text, /tokens? de teste|simulad|só tokens|somente tokens|apenas tokens/i)
+  assert.doesNotMatch(text, /remova manualmente|pode remover|apague/i)
+  if (r.result === 'refused' || r.result === 'unverifiable') {
+    assert.match(text, /Limpeza automática RECUSADA/)
+    assert.match(text, /Nada foi removido/)
+    assert.match(text, /verifique a identidade da pasta e do arquivo e confira o conteúdo/)
+    assert.match(text, /Não remova sem essa verificação/)
+  }
+}
+
+describe('sem exclusão ancorada (Windows simulado): estados distinguíveis, nada apagado', () => {
+  it('arquivo nunca criado → absent (ausência conferida), sem afirmar nada além', () => {
+    const { dir, file } = createRunTokenFile()
+    track(dir)
+    const guard = assertSafeTokenFile(file)
+    const r = asPlatform('win32', () => cleanupTokenFile(guard))
+    assert.deepEqual(r, { result: 'absent', reason: 'not_created' })
+    const msg = cleanupMessage(r, file)
+    assert.match(msg.join('\n'), /Nenhum arquivo de tokens foi criado/)
+    assertSafeMessage(msg, r)
+  })
+
+  it('arquivo criado e limpeza recusada → refused/platform, arquivo intacto', () => {
+    const { file, guard } = legitRun(SECRET_LIKE)
+    const r = asPlatform('win32', () => cleanupTokenFile(guard))
+    assert.deepEqual(r, { result: 'refused', reason: 'platform_without_anchored_delete' })
+    assert.equal(readFileSync(file, 'utf8'), SECRET_LIKE)
+    const msg = cleanupMessage(r, file)
+    assert.match(msg.join('\n'), /arquivo registrado pela execução permanece em/)
+    assertSafeMessage(msg, r)
+  })
+
+  it('pasta substituída por outra com tokens.json → refused/dir_replaced, externo intacto', () => {
+    const { dir, file, guard } = legitRun()
+    track(`${dir}-movido`)
+    renameSync(dir, `${dir}-movido`)
+    mkdirSync(dir)
+    const ext = { dir, file: join(dir, TOKEN_FILE_NAME), content: SECRET_LIKE }
+    writeFileSync(ext.file, ext.content)
+    const r = asPlatform('win32', () => cleanupTokenFile(guard))
+    assert.deepEqual(r, { result: 'refused', reason: 'dir_replaced' })
+    intact(ext)
+    const msg = cleanupMessage(r, file)
+    assert.match(msg.join('\n'), /pode NÃO apontar mais para um arquivo desta execução/)
+    assertSafeMessage(msg, r)
+  })
+
+  it('pasta substituída por pasta VAZIA → NÃO afirma "nunca criado" (dir_replaced)', () => {
+    const { dir, guard } = legitRun()
+    track(`${dir}-movido`)
+    renameSync(dir, `${dir}-movido`)
+    mkdirSync(dir)
+    const r = asPlatform('win32', () => cleanupTokenFile(guard))
+    assert.deepEqual(r, { result: 'refused', reason: 'dir_replaced' })
+    assert.equal(existsSync(join(`${dir}-movido`, TOKEN_FILE_NAME)), true)
+  })
+
+  it('pasta substituída por junction → refused/dir_replaced, alvo intacto', () => {
+    const { dir, guard } = legitRun()
+    track(`${dir}-movido`)
+    renameSync(dir, `${dir}-movido`)
+    const ext = externalTokens(SECRET_LIKE)
+    symlinkSync(ext.dir, dir, 'junction')
+    track(dir)
+    const r = asPlatform('win32', () => cleanupTokenFile(guard))
+    assert.deepEqual(r, { result: 'refused', reason: 'dir_replaced' })
+    intact(ext)
+  })
+
+  it('arquivo substituído → refused/file_replaced, substituto preservado', () => {
+    const { file, guard } = legitRun('{"a":1}')
+    unlinkSync(file)
+    writeFileSync(file, SECRET_LIKE)
+    const r = asPlatform('win32', () => cleanupTokenFile(guard))
+    assert.deepEqual(r, { result: 'refused', reason: 'file_replaced' })
+    assert.equal(readFileSync(file, 'utf8'), SECRET_LIKE)
+    assertSafeMessage(cleanupMessage(r, file), r)
+  })
+
+  it('falha na verificação → unverifiable, nada apagado nem afirmado', () => {
+    const { file, guard } = legitRun(SECRET_LIKE)
+    const r = asPlatform('win32', () =>
+      cleanupTokenFile(guard, {
+        afterOpenDir() {
+          const e = new Error('falha simulada')
+          e.code = 'EIO'
+          throw e
+        },
+      }),
+    )
+    assert.deepEqual(r, { result: 'unverifiable', reason: 'check_failed:EIO' })
+    assert.equal(readFileSync(file, 'utf8'), SECRET_LIKE)
+    const msg = cleanupMessage(r, file)
+    assert.match(msg.join('\n'), /não foi possível verificar/)
+    assertSafeMessage(msg, r)
+  })
+})
+
+describe('mensagens de saída (todas as situações)', () => {
+  it('nenhuma mensagem afirma conteúdo, mostra conteúdo ou manda apagar sem verificar', () => {
+    const cases = [
+      { result: 'removed', reason: 'ok' },
+      { result: 'absent', reason: 'not_created' },
+      { result: 'refused', reason: 'platform_without_anchored_delete' },
+      { result: 'refused', reason: 'file_not_recorded' },
+      { result: 'refused', reason: 'file_replaced' },
+      { result: 'refused', reason: 'dir_replaced' },
+      { result: 'refused', reason: 'dir_untrusted' },
+      { result: 'refused', reason: 'tmp_replaced' },
+      { result: 'refused', reason: 'motivo-desconhecido' },
+      { result: 'unverifiable', reason: 'check_failed:EIO' },
+    ]
+    for (const r of cases) assertSafeMessage(cleanupMessage(r, '/tmp/x/tokens.json'), r)
+  })
+
+  it('Linux real: pasta substituída também gera recusa segura e externo intacto', () => {
+    const { dir, file, guard } = legitRun()
+    track(`${dir}-movido`)
+    renameSync(dir, `${dir}-movido`)
+    const ext = externalTokens(SECRET_LIKE)
+    symlinkSync(ext.dir, dir, 'dir')
+    track(dir)
+    const r = cleanupTokenFile(guard)
+    assert.equal(r.result, 'refused')
+    assert.equal(r.reason, 'dir_replaced')
+    intact(ext)
+    assertSafeMessage(cleanupMessage(r, file), r)
+  })
+})

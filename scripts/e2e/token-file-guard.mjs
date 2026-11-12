@@ -2,8 +2,8 @@
 /**
  * Proteção do arquivo de tokens usado pelo E2E da conexão OAuth (Rodadas 05.1.1 e 05.1.1.2).
  *
- * PRINCÍPIO: na dúvida, NÃO apagar. Um arquivo temporário órfão (tokens de TESTE do provedor
- * simulado) é aceitável; apagar um arquivo que não pertence à execução, nunca.
+ * PRINCÍPIO: na dúvida, NÃO apagar. Deixar um arquivo temporário órfão é aceitável; apagar um
+ * arquivo que não pertence à execução, nunca.
  *
  * 1. Validação (assertSafeTokenFile), antes de qualquer efeito:
  *    - arquivo exatamente `tokens.json`; sem ".."; pasta exclusiva (prefixo RUN_DIR_PREFIX) FILHA
@@ -17,10 +17,12 @@
  *      mesmo que alguém troque a pasta por outra ou por um link depois da verificação, o unlink
  *      atinge a pasta original — nunca o novo destino. Antes, confere dono, permissões 0700,
  *      caminho atual da pasta, e a identidade do arquivo (lstat + open/fstat).
- *    - Windows, macOS e outros (sem âncora por descritor no Node): FAIL-CLOSED — a limpeza é
- *      recusada e o arquivo fica para remoção manual. O Node não oferece unlinkat nem exclusão por
- *      identidade nesses sistemas, e não é possível demonstrar ausência de corrida.
- *    - Qualquer erro durante a limpeza → 'refused' (nenhuma exclusão).
+ *    - Windows, macOS e outros (sem âncora por descritor no Node): FAIL-CLOSED — NUNCA apaga. O
+ *      Node não oferece unlinkat nem exclusão por identidade nesses sistemas. A função só
+ *      classifica o estado (nunca criado / arquivo da execução / substituído), conferindo a
+ *      identidade da pasta antes e depois de olhar o arquivo.
+ *    - Divergência comprovada → 'refused' com motivo; qualquer erro → 'unverifiable'. Nenhuma
+ *      exclusão em ambos.
  *    - Nunca exclusão recursiva; a pasta não é removida (fica vazia no tmpdir).
  *
  * Risco residual (Linux): entre a última verificação do arquivo e o unlink, um processo com
@@ -76,6 +78,15 @@ const lstatBig = (p) => {
   }
 }
 const idOf = (st) => Object.freeze({ dev: st.dev, ino: st.ino })
+
+/** Divergência comprovada de identidade (recusa com motivo específico). */
+class Mismatch extends Error {
+  constructor(reason) {
+    super(reason)
+    this.reason = reason
+  }
+}
+const GONE = new Set(['ENOENT', 'ENOTDIR', 'ELOOP'])
 const sameId = (a, b) => a.dev === b.dev && a.ino === b.ino
 
 /** Cria a pasta exclusiva desta execução dentro do tmpdir real e devolve os caminhos. */
@@ -132,19 +143,26 @@ export function assertSafeTokenFile(raw, opts = {}) {
 
 /** Abre a pasta pelo descritor (Linux) e confirma que é a MESMA pasta registrada. */
 function openAnchoredDir(guard) {
-  const fd = openSync(guard.dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+  let fd
+  try {
+    fd = openSync(guard.dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+  } catch (err) {
+    // Sumiu, virou arquivo, link ou junction: não é mais a pasta da execução.
+    if (GONE.has(err.code)) throw new Mismatch('dir_replaced')
+    throw err
+  }
   try {
     const st = fstatSync(fd, { bigint: true })
-    if (!st.isDirectory() || !sameId(st, guard.dirId)) throw new Error('pasta substituída')
+    if (!st.isDirectory() || !sameId(st, guard.dirId)) throw new Mismatch('dir_replaced')
     // Só o próprio usuário escreve na pasta (mkdtemp cria com 0700).
     if (typeof process.getuid === 'function' && st.uid !== BigInt(process.getuid()))
-      throw new Error('pasta de outro usuário')
-    if ((st.mode & 0o077n) !== 0n) throw new Error('pasta com permissões abertas')
+      throw new Mismatch('dir_untrusted')
+    if ((st.mode & 0o077n) !== 0n) throw new Mismatch('dir_untrusted')
     const anchor = `/proc/self/fd/${fd}`
     // A pasta aberta continua no lugar original (não foi movida para outro ponto).
-    if (readlinkSync(anchor) !== guard.dir) throw new Error('pasta movida')
+    if (readlinkSync(anchor) !== guard.dir) throw new Mismatch('dir_replaced')
     const parent = lstatBig(guard.tmp)
-    if (!parent || !sameId(parent, guard.tmpId)) throw new Error('tmpdir substituído')
+    if (!parent || !sameId(parent, guard.tmpId)) throw new Mismatch('tmp_replaced')
     return { fd, anchor }
   } catch (err) {
     closeSync(fd)
@@ -155,12 +173,12 @@ function openAnchoredDir(guard) {
 /** Identidade do arquivo por lstat E por descritor (detecta troca por link entre as chamadas). */
 function fileIdentity(path) {
   const l = lstatSync(path, { bigint: true })
-  if (l.isSymbolicLink() || !l.isFile()) throw new Error('não é arquivo comum')
+  if (l.isSymbolicLink() || !l.isFile()) throw new Mismatch('file_replaced')
   const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
   const fd = openSync(path, flags)
   try {
     const f = fstatSync(fd, { bigint: true })
-    if (!f.isFile() || !sameId(f, l)) throw new Error('arquivo trocado durante a leitura')
+    if (!f.isFile() || !sameId(f, l)) throw new Mismatch('file_replaced')
     return Object.freeze({ dev: f.dev, ino: f.ino, size: f.size, mtimeNs: f.mtimeNs })
   } finally {
     closeSync(fd)
@@ -188,28 +206,62 @@ export function recordCreatedTokenFile(guard) {
   return Object.freeze({ ...guard, fileId: fileIdentity(guard.file) })
 }
 
+/** Estado do arquivo na pasta: null = ausente; identidade = presente; Mismatch = não é o nosso. */
+function presentIdentity(path) {
+  try {
+    return fileIdentity(path)
+  } catch (err) {
+    if (err.code === 'ENOENT') return null
+    throw err
+  }
+}
+
+/**
+ * Sem exclusão ancorada (Windows/macOS): NUNCA apaga. Só classifica o estado, conferindo a
+ * identidade da pasta antes E depois de olhar o arquivo (lstat; junction aparece como link).
+ * Se a pasta não puder ser confirmada nas duas leituras, nada é afirmado sobre o arquivo.
+ */
+function inspectWithoutAnchor(guard) {
+  const dirOk = () => {
+    const d = lstatBig(guard.dir)
+    if (!d || d.isSymbolicLink() || !d.isDirectory() || !sameId(d, guard.dirId))
+      throw new Mismatch('dir_replaced')
+    if (realpathSync(guard.dir) !== guard.dir) throw new Mismatch('dir_replaced')
+    const t = lstatBig(guard.tmp)
+    if (!t || !sameId(t, guard.tmpId)) throw new Mismatch('tmp_replaced')
+  }
+  dirOk()
+  const now = presentIdentity(guard.file)
+  dirOk()
+  if (!now) return { result: 'absent', reason: 'not_created' }
+  if (!guard.fileId) return { result: 'refused', reason: 'file_not_recorded' }
+  if (!sameFile(now, guard.fileId)) return { result: 'refused', reason: 'file_replaced' }
+  // É o arquivo da execução, mas este sistema não permite excluí-lo com segurança.
+  return { result: 'refused', reason: 'platform_without_anchored_delete' }
+}
+
 /**
  * Remove SOMENTE o arquivo registrado desta execução. Nunca lança.
- * Resultado: { result: 'removed' | 'absent' | 'refused', reason }.
+ * Resultado:
+ *  - removed       → arquivo da execução apagado (só Linux, identidade conferida);
+ *  - absent        → o arquivo nunca foi criado (ausência conferida na pasta da execução);
+ *  - refused       → nada apagado; `reason` diz por quê (pasta/arquivo substituído, arquivo não
+ *                    registrado, ou sistema sem exclusão ancorada para o arquivo da execução);
+ *  - unverifiable  → nada apagado e nada afirmado: a verificação falhou.
  * `hooks` existe só para testes determinísticos de corrida (TOCTOU).
  */
 export function cleanupTokenFile(guard, hooks = {}) {
   try {
-    if (!anchoredDeleteSupported())
-      return { result: 'refused', reason: 'platform_without_anchored_delete' }
     hooks.beforeOpenDir?.()
+    if (!anchoredDeleteSupported()) {
+      hooks.afterOpenDir?.()
+      return inspectWithoutAnchor(guard)
+    }
     const { fd, anchor } = openAnchoredDir(guard)
     try {
       hooks.afterOpenDir?.()
       const target = `${anchor}/${TOKEN_FILE_NAME}`
-      const now = (() => {
-        try {
-          return fileIdentity(target)
-        } catch (err) {
-          if (err.code === 'ENOENT') return null
-          throw err
-        }
-      })()
+      const now = presentIdentity(target)
       if (!now) return { result: 'absent', reason: 'not_created' }
       if (!guard.fileId) return { result: 'refused', reason: 'file_not_recorded' }
       if (!sameFile(now, guard.fileId)) return { result: 'refused', reason: 'file_replaced' }
@@ -221,8 +273,44 @@ export function cleanupTokenFile(guard, hooks = {}) {
       closeSync(fd)
     }
   } catch (err) {
-    return { result: 'refused', reason: `check_failed: ${err.message}` }
+    if (err instanceof Mismatch) return { result: 'refused', reason: err.reason }
+    return { result: 'unverifiable', reason: `check_failed:${err.code ?? 'erro'}` }
   }
+}
+
+const REASON_TEXT = {
+  platform_without_anchored_delete:
+    'este sistema operacional não permite exclusão segura por identidade (sem âncora de pasta)',
+  file_not_recorded: 'a identidade do arquivo não foi registrada durante a execução',
+  file_replaced: 'o arquivo atual não corresponde ao registrado pela execução',
+  dir_replaced: 'a pasta atual não corresponde à registrada pela execução',
+  dir_untrusted: 'a pasta não tem o dono ou as permissões esperadas',
+  tmp_replaced: 'o diretório temporário não corresponde ao registrado',
+}
+
+/**
+ * Mensagem da limpeza para o terminal. Nunca lê nem mostra conteúdo; nunca afirma o que o
+ * arquivo contém; nunca recomenda apagar sem verificar.
+ */
+export function cleanupMessage(r, recordedPath) {
+  if (r.result === 'removed')
+    return ['Arquivo de tokens da execução removido (identidade da pasta e do arquivo conferida).']
+  if (r.result === 'absent')
+    return [
+      'Nenhum arquivo de tokens foi criado nesta execução (ausência conferida na pasta registrada).',
+    ]
+  const why =
+    r.result === 'unverifiable'
+      ? 'não foi possível verificar a pasta e o arquivo'
+      : (REASON_TEXT[r.reason] ?? 'a verificação de identidade não foi concluída')
+  const ours = r.result === 'refused' && r.reason === 'platform_without_anchored_delete'
+  return [
+    `Limpeza automática RECUSADA: ${why}. Nada foi removido.`,
+    ours
+      ? `O arquivo registrado pela execução permanece em: ${recordedPath}`
+      : `Caminho registrado no início da execução: ${recordedPath} — ele pode NÃO apontar mais para um arquivo desta execução.`,
+    'Antes de qualquer remoção manual, verifique a identidade da pasta e do arquivo e confira o conteúdo. Não remova sem essa verificação.',
+  ]
 }
 
 // CLI: `node scripts/e2e/token-file-guard.mjs new` → imprime o caminho do arquivo da execução.

@@ -15,7 +15,8 @@
  *   `node scripts/e2e/token-file-guard.mjs new` (pasta exclusiva no tmpdir, arquivo tokens.json).
  *   O script recusa qualquer outro caminho e nunca apaga arquivo preexistente. No fim, remove só o
  *   arquivo cuja identidade (pasta + arquivo) registrou nesta execução; na dúvida, ou fora do
- *   Linux, NÃO apaga e informa o caminho para remoção manual (token-file-guard.mjs, fail-closed).
+ *   Linux, NÃO apaga e avisa que a identidade e o conteúdo precisam ser verificados antes de
+ *   qualquer remoção manual (token-file-guard.mjs, fail-closed).
  *
  *  1 provedor simulado no ar · 2 login OWNER · 3 card "Não conectado" · 4 "Conectar" leva à
  *  tela de autorização (redirecionamento real) com só o escopo shipping-calculate ·
@@ -32,6 +33,7 @@ import { chromium } from 'playwright-core'
 import { ADMIN, ensureTestAdmin } from './test-env.mjs'
 import {
   assertSafeTokenFile,
+  cleanupMessage,
   cleanupTokenFile,
   recordCreatedTokenFile,
 } from './token-file-guard.mjs'
@@ -365,12 +367,5 @@ try {
   await browser.close()
   provider.close()
   const cleaned = cleanupTokenFile(tokenGuard)
-  if (cleaned.result === 'removed') console.log('  arquivo de tokens da execução: removido')
-  else if (cleaned.result === 'absent')
-    console.log('  arquivo de tokens da execução: não foi criado')
-  else
-    console.log(
-      `  arquivo de tokens NÃO removido (${cleaned.reason}). Contém só tokens de TESTE do ` +
-        `provedor simulado; confira e remova manualmente: ${tokenGuard.file}`,
-    )
+  for (const line of cleanupMessage(cleaned, tokenGuard.file)) console.log(`  ${line}`)
 }
