@@ -228,3 +228,9 @@ pode ser rebaixado nem desativado — garantido no código **e** por trigger no 
   já existam, sem tocá-los.
 - A limpeza remove apenas o arquivo comprovadamente criado na execução; nunca há exclusão
   recursiva. Regras e testes: `scripts/e2e/token-file-guard.mjs` e `.test.mjs`.
+- Rodada 05.1.1.2 (auditoria independente): a limpeza deixou de confiar no caminho textual. A
+  identidade da pasta e do arquivo é registrada e reconferida; no Linux a exclusão passa pelo
+  descritor da pasta original (`/proc/self/fd`), de modo que trocar a pasta por outra, por link ou
+  por junction não redireciona o `unlink`. Fora do Linux a limpeza é sempre recusada
+  (fail-closed). Qualquer incerteza → o arquivo fica (órfão) em vez de arriscar apagar outro.
+  Detalhes e limites: docs/MELHOR_ENVIO_OAUTH.md (arquivo temporário de tokens do E2E).

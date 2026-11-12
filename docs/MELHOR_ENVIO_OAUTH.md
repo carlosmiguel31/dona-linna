@@ -195,7 +195,7 @@ Reiniciar a API apaga os states pendentes (memória): basta clicar em conectar d
 | Arquivo de tokens do E2E     | `scripts/e2e/token-file-guard.test.mjs` (`pnpm test:scripts`)       | caminhos recusados, arquivo preexistente preservado, escape, links simbólicos, limpeza só do arquivo criado                                                                                                                                                                 |
 | E2E (navegador)              | `scripts/e2e/melhor-envio-oauth.mjs` (`pnpm e2e:melhorenvio-oauth`) | fluxo completo contra o provedor HTTP simulado                                                                                                                                                                                                                              |
 
-### Arquivo temporário de tokens do E2E (Rodada 05.1.1)
+### Arquivo temporário de tokens do E2E (Rodadas 05.1.1 e 05.1.1.2)
 
 O E2E faz a API gravar tokens de TESTE num arquivo próprio. Para que ele nunca apague nem altere
 um arquivo de verdade (`scripts/e2e/token-file-guard.mjs`):
@@ -209,9 +209,39 @@ um arquivo de verdade (`scripts/e2e/token-file-guard.mjs`):
 2. O script recusa, antes de qualquer efeito: nome diferente de `tokens.json`; pasta fora do
    tmpdir real (inclusive por link simbólico) ou sem o prefixo `dl-me-oauth-e2e-`; caminhos com
    `..`; arquivo que seja link simbólico; e **arquivo que já exista** (aborta sem tocá-lo).
-3. Limpeza: no fim, remove **somente** `tokens.json` se for arquivo comum criado durante a
-   execução. Nunca há exclusão recursiva; a pasta só sai se estiver vazia. Arquivos preexistentes
-   nunca são apagados.
+3. Identidade: na validação, registra a identidade da pasta (dispositivo + inode/ID de arquivo,
+   em `bigint`) e do tmpdir; quando o E2E confirma a conexão, registra a do `tokens.json`
+   (dispositivo, inode, tamanho e mtime em ns, conferidos por `lstat` **e** por `open`+`fstat`).
+4. Limpeza (**fail-closed** — na dúvida, não apaga):
+   - **Linux:** abre a pasta com `O_DIRECTORY | O_NOFOLLOW`, confere pelo descritor que é a
+     mesma pasta (inode), do mesmo usuário, com permissão 0700, ainda no caminho original e com o
+     mesmo tmpdir; confere a identidade do arquivo; e apaga por
+     `/proc/self/fd/<fd>/tokens.json` — **através do descritor da pasta original**. Assim, mesmo
+     que a pasta seja trocada por outra, por link ou por junction depois das verificações, o
+     `unlink` nunca alcança o novo destino.
+   - **Windows e macOS:** o Node não oferece exclusão relativa a um descritor (`unlinkat`) nem
+     por identidade; a ausência de corrida não pode ser demonstrada. A limpeza é **sempre
+     recusada** e o script informa o caminho do arquivo para remoção manual (contém apenas tokens
+     de TESTE do provedor simulado).
+   - Qualquer divergência ou erro (pasta substituída, link/junction, arquivo trocado ou alterado,
+     arquivo não registrado, falha de leitura) → **recusa**, sem exclusão.
+   - Nunca há exclusão recursiva e a pasta da execução não é removida (fica vazia no tmpdir).
+5. Risco residual (Linux): entre a última verificação do arquivo e o `unlink`, um processo com
+   escrita na **própria pasta da execução** (0700: o mesmo usuário ou root) poderia trocar o
+   `tokens.json` dentro dela. A troca da **pasta** — o cenário encontrado na auditoria — não altera
+   o alvo da exclusão. A implementação **não** é declarada livre de corrida em sentido absoluto.
+
+| Sistema | `lstat` em link/junction               | Exclusão ancorada     | Comportamento da limpeza          |
+| ------- | -------------------------------------- | --------------------- | --------------------------------- |
+| Linux   | link aparece como link                 | sim (`/proc/self/fd`) | apaga só com identidade conferida |
+| Windows | link **e junction** aparecem como link | não                   | sempre recusa (arquivo fica)      |
+| macOS   | link aparece como link                 | não                   | sempre recusa (arquivo fica)      |
+
+No Windows, criar links simbólicos exige Modo de Desenvolvedor/administrador: os testes desses
+casos são pulados sem a permissão, e a cobertura equivalente vem dos casos de **junction** (sem
+privilégio) e de troca de pasta. Testes: `scripts/e2e/token-file-guard.test.mjs` (21 casos,
+incluindo a reprodução exata do problema da auditoria e duas substituições determinísticas da
+pasta: antes da abertura e imediatamente antes do `unlink`).
 
 ## 8. Renovação dos tokens
 

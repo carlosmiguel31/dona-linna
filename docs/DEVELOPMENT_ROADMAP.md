@@ -119,6 +119,30 @@ Critérios de aceite:
 - [x] Regressão completa aprovada (unitários, integração, build, 4 E2E com provedor simulado)
 - [x] Documentação atualizada (MELHOR_ENVIO_OAUTH, SECURITY, DECISIONS D-062, este roadmap)
 
+### Rodada 05.1.1.2 — Correção A: limpeza segura dos tokens do E2E (auditoria independente)
+
+Problema reproduzido: a limpeza confiava no caminho textual; com a pasta da execução trocada por
+outra pasta ou por um link, apagava o `tokens.json` do novo destino (retornava `removed`).
+
+- [x] Problema original reproduzido antes da correção (`removed`, arquivo externo apagado) e
+      corrigido depois (`refused`, arquivo externo intacto, conteúdo idêntico)
+- [x] Identidade da pasta e do arquivo registrada e reconferida (dev + inode em bigint; tamanho e
+      mtime; `lstat` + `open`/`fstat`)
+- [x] Linux: exclusão através do descritor da pasta original (`/proc/self/fd`); Windows/macOS:
+      fail-closed (limpeza sempre recusada, arquivo fica para remoção manual)
+- [x] 21 testes do módulo (`pnpm test:scripts`), incluindo a regressão exata da auditoria, junction,
+      links, troca de arquivo, outra execução, falha na validação e duas substituições
+      determinísticas da pasta (antes da abertura e imediatamente antes do `unlink`)
+- [x] Teste de mutação: excluir pelo caminho textual faz o teste de corrida falhar
+- [x] Regressão completa em Node 24.22.3 / pnpm 10.34.9 (ver relatório da rodada)
+- [x] Compatibilidade Windows/Linux/macOS e risco residual documentados
+      (docs/MELHOR_ENVIO_OAUTH.md, docs/SECURITY.md §14)
+- Limite declarado: não é "livre de corrida" em sentido absoluto — no Linux, um processo com
+  escrita na própria pasta 0700 da execução (mesmo usuário ou root) ainda poderia trocar o arquivo
+  dentro dela entre a verificação e o `unlink`. A troca da pasta não afeta mais a exclusão.
+
+A Rodada 05.1.1 (incluindo esta correção) continua **aguardando aprovação humana**.
+
 ## Rodada 05.2 — Homologação real do Sandbox (pendente — não executada)
 
 - [ ] Conectar uma conta real do Sandbox
