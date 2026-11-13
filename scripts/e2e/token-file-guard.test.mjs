@@ -475,17 +475,21 @@ describe('mensagens de saída (todas as situações)', () => {
     for (const r of cases) assertSafeMessage(cleanupMessage(r, '/tmp/x/tokens.json'), r)
   })
 
-  it('Linux real: pasta substituída também gera recusa segura e externo intacto', () => {
-    const { dir, file, guard } = legitRun()
-    track(`${dir}-movido`)
-    renameSync(dir, `${dir}-movido`)
-    const ext = externalTokens(SECRET_LIKE)
-    symlinkSync(ext.dir, dir, 'dir')
-    track(dir)
-    const r = cleanupTokenFile(guard)
-    assert.equal(r.result, 'refused')
-    assert.equal(r.reason, 'dir_replaced')
-    intact(ext)
-    assertSafeMessage(cleanupMessage(r, file), r)
-  })
+  it(
+    'Linux real: pasta substituída também gera recusa segura e externo intacto',
+    { skip: process.platform !== 'linux' },
+    () => {
+      const { dir, file, guard } = legitRun()
+      track(`${dir}-movido`)
+      renameSync(dir, `${dir}-movido`)
+      const ext = externalTokens(SECRET_LIKE)
+      symlinkSync(ext.dir, dir, 'dir')
+      track(dir)
+      const r = cleanupTokenFile(guard)
+      assert.equal(r.result, 'refused')
+      assert.equal(r.reason, 'dir_replaced')
+      intact(ext)
+      assertSafeMessage(cleanupMessage(r, file), r)
+    },
+  )
 })
