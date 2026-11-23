@@ -3,6 +3,36 @@
 Cada rodada só começa após **aprovação humana** da anterior. Todo relatório informa testes
 executados de fato e classifica o resultado (APROVÁVEL / APROVÁVEL COM RESSALVAS / BLOQUEADO).
 
+## Marco de homologação — 23/11/2026
+
+**Decisão do proprietário:** avanço autorizado após a conferência das evidências de Windows real.
+**Parecer:** Rodada **05.1.1**, incluindo **05.1.1.2**, **HOMOLOGADA TECNICAMENTE COM RESSALVAS OPERACIONAIS**. Escopo limitado ao hardening OAuth e ao E2E com **provedor HTTP simulado**; **NÃO** homologa o Melhor Envio Sandbox/produção. Esta atualização documental não constitui nova execução de testes.
+
+Evidências coletadas no Windows do proprietário (Node **24.22.3**, pnpm **10.34.9**, PostgreSQL **17.12** em 127.0.0.1:5433, banco **donalinna_test** separado de **donalinna_dev**):
+
+- Regressão já executada no computador secundário: **473 testes de aplicação + 24 verificações do guard = 497 aprovados**, com **4 skips** de casos dependentes de privilégios/ambiente; lint, typecheck e builds concluídos. Skips **não** são testes aprovados.
+- No computador principal: **4 migrations** aplicadas em desenvolvimento e testes; **14 arquivos / 309 testes de integração aprovados**, incluindo **23 casos OAuth**, sem falhas; Git sem modificações no diagnóstico.
+- E2E real em Google Chrome no Windows: **11/11 etapas concluídas, saída 0**, provedor **simulado** em 127.0.0.1:4010, sessão OWNER, autorização/negação, escopo exclusivo `shipping-calculate`, state de 32 bytes, callback, replay recusado, token apenas no servidor, duas modalidades **simuladas**, layout mobile sem rolagem horizontal e **0 erros de JavaScript**.
+- Logs conferidos pelo próprio E2E: **sem token, client secret, code ou state**. Evidências de telas apontadas pelo script em `e2e-screenshots/r051-*.png` (caminhos informados; imagens não auditadas independentemente nesta atualização).
+- Limpeza no Windows: `refused / platform_without_anchored_delete`, **nenhum arquivo removido**; token **fictício** permaneceu no diretório temporário específico. Não remover sem verificar identidade de pasta/arquivo e conteúdo conforme `docs/MELHOR_ENVIO_OAUTH.md`.
+- Houve execuções interrompidas antes da homologação (reutilização de token antigo, caminhos divergentes, Chrome/painel/API não preparados). A execução final completa acima resolveu esses bloqueios; não apagou arquivos anteriores.
+
+**Ressalvas não bloqueadoras da homologação técnica:** os 4 skips devem permanecer documentados; o guard adota fail-closed no Windows/macOS e conserva o risco residual documentado no Linux; o aviso de depreciação `pg` na integração não causou falhas; reconciliação futura entre a contagem documental dos casos do guard e o relatório efetivamente observado. Os arquivos temporários de teste não devem ser excluídos por rotina genérica.
+
+**Próximas rodadas e gates:** **05.2 agora autorizada para preparação/validação do Sandbox real**, mas continua `PENDENTE / NÃO EXECUTADA`. Exige conta e aplicativo Sandbox, credenciais inseridas exclusivamente no servidor, callback HTTPS controlado, origem e embalagem reais, cotação real, evidências redigidas e aprovação humana final. **06** (pedido/estoque transacional), **07** (Mercado Pago) e **08–11** ainda não foram iniciadas por esta aprovação. Planos operacionais: `docs/prompts/RODADA-05-2-MEGAPROMPT-01-PREFLIGHT.md`, `-02-EXECUCAO.md`, `-03-AUDITORIA.md`.
+
+### Progresso consolidado (não equivale a percentual de produto pronto)
+
+| Frente | Estado em 23/11/2026 | Próxima condição |
+| --- | --- | --- |
+| 00–04 | Entregas documentadas; homologações anteriores mantêm seus status originais | Cumprir pendências específicas do roadmap |
+| 05 / 05.1 | Implementações com E2E simulado, **provedor real não homologado** | Sandbox 05.2 |
+| 05.1.1 / 05.1.1.2 | **Homologadas tecnicamente, com ressalvas operacionais** | Registro desta evidência e continuidade 05.2 |
+| 05.2 | **A iniciar — Sandbox real ainda não testado** | Pré-requisitos, execução, auditoria e aceite humano |
+| 06 | Não iniciada | Aprovação da 05.2 |
+| 07 | Não iniciada | Pedidos transacionais e gates da 06 |
+| 08–11 | Planejadas; não iniciadas | Etapas subsequentes e condições de lançamento |
+
 ## Rodada 00 — Fundação técnica (esta)
 
 Escopo: diagnóstico de diretório e Git, arquitetura, monorepo, apps mínimos executáveis, qualidade
@@ -108,7 +138,7 @@ Critérios de aceite:
 > A aprovação técnica da implementação **não equivale** à homologação do provedor: nenhuma conta
 > real foi conectada, nenhum callback real foi recebido e nenhuma cotação real foi feita.
 
-## Rodada 05.1.1 — Hardening de segurança OAuth (tecnicamente concluída, aguardando aprovação humana)
+## Rodada 05.1.1 — Hardening de segurança OAuth (homologada tecnicamente em 23/11/2026, com ressalvas)
 
 - [x] Validação rigorosa do caminho do arquivo temporário E2E (`token-file-guard.test.mjs`, 7/7)
 - [x] Proteção contra exclusão de arquivos preexistentes (teste + execução real do E2E recusada, arquivo preservado)
@@ -143,15 +173,14 @@ outra pasta ou por um link, apagava o `tokens.json` do novo destino (retornava `
   - [x] Windows/macOS distinguem "nunca criado", "arquivo da execução não removido", "pasta/arquivo
         substituído" e "não verificável", sem nenhuma exclusão (pasta conferida antes e depois)
   - [x] 30 testes do módulo (eram 21); mutação: sem a dupla conferência da pasta, 3 testes falham
-  - [ ] Execução no **Windows real** com Node 24.22.3 (`pnpm test:scripts` e
-        `pnpm e2e:melhorenvio-oauth`) — não disponível neste ambiente; pendente da homologação humana
+  - [x] Execução no **Windows real** com Node 24.22.3: `pnpm test:scripts` (24 aprovados, 4 skips na máquina secundária) e `pnpm e2e:melhorenvio-oauth` (11/11 etapas, código zero no computador principal, 23/11/2026); ver marco de homologação acima
 - Limite declarado: não é "livre de corrida" em sentido absoluto — no Linux, um processo com
   escrita na própria pasta 0700 da execução (mesmo usuário ou root) ainda poderia trocar o arquivo
   dentro dela entre a verificação e o `unlink`. A troca da pasta não afeta mais a exclusão.
 
-A Rodada 05.1.1 (incluindo esta correção) continua **aguardando aprovação humana**.
+A Rodada 05.1.1 (incluindo a correção 05.1.1.2) foi **homologada tecnicamente com ressalvas operacionais em 23/11/2026**, por autorização do proprietário após as evidências acima. A integração com o provedor real continua pendente da 05.2.
 
-## Rodada 05.2 — Homologação real do Sandbox (pendente — não executada)
+## Rodada 05.2 — Homologação real do Sandbox (preparação autorizada; testes reais pendentes)
 
 - [ ] Conectar uma conta real do Sandbox
 - [ ] Receber e validar o callback real
